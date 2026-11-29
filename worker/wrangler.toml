@@ -1,0 +1,11 @@
+name = "makerworld-likes"
+main = "src/index.js"
+compatibility_date = "2024-09-01"
+
+# Public, non-secret settings
+[vars]
+MW_USER = "@user_3739418793"
+ALLOWED_ORIGINS = "https://yanai-lez.github.io,http://localhost:8080"
+
+# The API key is NOT stored here. Set it with:
+#   npx wrangler secret put API_KEY

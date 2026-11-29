@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f1115">
+<title>MakerWorld Likes Tracker</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--line:#2a2e38;--txt:#e8eaf0;--muted:#8a90a0;--acc:#4fd1c5;--bad:#fc8181}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif;background:radial-gradient(circle at top,#15303a 0%,var(--bg) 55%);color:var(--txt);min-height:100vh;padding:20px 16px 40px}
+.wrap{max-width:520px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:18px}
+h1{font-size:1.2rem;margin:0}
+.lang{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;font:inherit;font-size:.85rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;text-align:center;margin-bottom:14px}
+.label{color:var(--muted);font-size:.9rem;margin-bottom:6px}
+.big{font-size:3.2rem;font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums;letter-spacing:-1px;min-height:3.6rem}
+.meta{color:var(--muted);font-size:.82rem;margin-top:10px}
+.spinner{display:none;margin:10px auto 0;width:26px;height:26px;border:3px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:spin .8s linear infinite}
+.loading .spinner{display:block}
+@keyframes spin{to{transform:rotate(360deg)}}
+.error{display:none;background:#2a1718;border:1px solid #5a2a2d;color:var(--bad);border-radius:12px;padding:12px;font-size:.9rem;margin-bottom:14px;text-align:start}
+.error.show{display:block}
+button.refresh{width:100%;background:var(--acc);color:#06201d;border:0;border-radius:12px;padding:14px;font:inherit;font-weight:700;font-size:1rem;cursor:pointer}
+button.refresh:disabled{opacity:.5;cursor:default}
+.note{color:var(--muted);font-size:.8rem;text-align:center;margin-top:14px;line-height:1.5}
+.soon{color:var(--muted);font-size:.85rem;border:1px dashed var(--line);border-radius:12px;padding:14px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="title">MakerWorld Likes Tracker</h1>
+    <button class="lang" id="langBtn" type="button">English</button>
+  </header>
+
+  <div class="error" id="err"></div>
+
+  <div class="card" id="card">
+    <div class="label" id="labelLikes">Likes received</div>
+    <div class="big" id="likes">—</div>
+    <div class="spinner" id="spinner" aria-label="loading"></div>
+    <div class="meta" id="updated"></div>
+    <div class="meta" id="cachedNote"></div>
+  </div>
+
+  <button class="refresh" id="refreshBtn" type="button">Refresh</button>
+
+  <div class="note" id="note"></div>
+  <div class="soon" id="soon" style="margin-top:14px"></div>
+</div>
+
+<script>
+// Set this to your deployed Worker URL, e.g. https://makerworld-likes.<your-subdomain>.workers.dev
+const WORKER_URL = 'https://REPLACE-ME.workers.dev';
+const PROFILE = '@user_3739418793';
+
+const T = {
+  he: {
+    title:'מעקב לייקים ל-MakerWorld', likes:'לייקים שקיבלת', btn:'רענן', btnBusy:'מרענן…',
+    updated:'עודכן לאחרונה: ', never:'טרם נטען', cached:'מוצג מזיכרון זמני (עד 10 דקות). לחץ רענן לעדכון מיידי.',
+    soon:'בקרוב: עוקבים, הורדות, הדפסות ועוד.', note:'הערך מגיע ישירות מ-API.sh ולא מעוגל.',
+    errs:{ config:'חסר מפתח API בשרת.', auth:'השירות דחה את המפתח. בדוק שהוא תקף.',
+      rate_limited:'הגעת למגבלת הקריאות. נסה שוב מאוחר יותר.', field_missing:'השדה likes_received לא נמצא בתשובה.',
+      bad_json:'התשובה מהשירות לא תקינה.', upstream_unreachable:'לא הצלחתי להגיע לשירות.',
+      upstream_error:'השירות החזיר שגיאה.', default:'משהו השתבש. נסה שוב.' },
+    lang:'English'
+  },
+  en: {
+    title:'MakerWorld Likes Tracker', likes:'Likes received', btn:'Refresh', btnBusy:'Refreshing…',
+    updated:'Last updated: ', never:'Not loaded yet', cached:'Showing cached data (up to 10 min old). Press Refresh for live data.',
+    soon:'Coming soon: followers, downloads, prints and more.', note:'Value comes directly from API.sh, unrounded.',
+    errs:{ config:'Server is missing the API key.', auth:'The service rejected the key. Check that it is valid.',
+      rate_limited:'Rate limit reached. Try again later.', field_missing:'likes_received was not found in the response.',
+      bad_json:'The service returned invalid data.', upstream_unreachable:'Could not reach the service.',
+      upstream_error:'The service returned an error.', default:'Something went wrong. Try again.' },
+    lang:'עברית'
+  }
+};
+
+let lang = localStorage.getItem('mw_likes_lang') || 'he';
+const $ = id => document.getElementById(id);
+
+function applyLang(){
+  const t = T[lang];
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === 'he' ? 'rtl' : 'ltr';
+  $('title').textContent = t.title;
+  document.title = t.title;
+  $('labelLikes').textContent = t.likes;
+  $('langBtn').textContent = t.lang;
+  $('note').textContent = t.note;
+  $('soon').textContent = t.soon;
+  $('refreshBtn').textContent = t.btn;
+}
+
+function showError(code, detail){
+  const t = T[lang];
+  const msg = t.errs[code] || t.errs.default;
+  $('err').textContent = msg + (detail ? ' (' + detail + ')' : '');
+  $('err').classList.add('show');
+}
+function clearError(){ $('err').classList.remove('show'); $('err').textContent=''; }
+
+function fmt(n){ return Number(n).toLocaleString(lang === 'he' ? 'he-IL' : 'en-US'); }
+
+function showUpdated(iso){
+  const t = T[lang];
+  $('updated').textContent = iso ? t.updated + new Date(iso).toLocaleString(lang === 'he' ? 'he-IL' : 'en-US') : t.never;
+}
+
+async function load(force){
+  const t = T[lang];
+  const btn = $('refreshBtn');
+  $('card').classList.add('loading');
+  btn.disabled = true; btn.textContent = t.btnBusy;
+  clearError(); $('cachedNote').textContent = '';
+
+  if (WORKER_URL.includes('REPLACE-ME')) {
+    showError('config', 'WORKER_URL not set in likes/index.html');
+    finish(); return;
+  }
+
+  try{
+    const res = await fetch(WORKER_URL + '/likes' + (force ? '?refresh=1' : ''));
+    const data = await res.json().catch(() => ({ error:'bad_json' }));
+    if (!res.ok || data.error) {
+      showError(data.error || 'default', data.message);
+      if (data.top_level_keys) $('err').textContent += ' keys: ' + data.top_level_keys.join(', ');
+    } else {
+      $('likes').textContent = fmt(data.likes_received);
+      showUpdated(data.fetched_at);
+      if (data.cached) $('cachedNote').textContent = t.cached;
+      localStorage.setItem('mw_likes_last', JSON.stringify({ likes: data.likes_received, at: data.fetched_at }));
+    }
+  } catch(e){
+    showError('upstream_unreachable', String(e));
+  }
+  finish();
+}
+
+function finish(){
+  const t = T[lang];
+  $('card').classList.remove('loading');
+  $('refreshBtn').disabled = false;
+  $('refreshBtn').textContent = t.btn;
+}
+
+$('refreshBtn').onclick = () => load(true);
+$('langBtn').onclick = () => {
+  lang = lang === 'he' ? 'en' : 'he';
+  localStorage.setItem('mw_likes_lang', lang);
+  applyLang();
+  const last = JSON.parse(localStorage.getItem('mw_likes_last') || 'null');
+  if (last) { $('likes').textContent = fmt(last.likes); showUpdated(last.at); }
+};
+
+applyLang();
+const last = JSON.parse(localStorage.getItem('mw_likes_last') || 'null');
+if (last) { $('likes').textContent = fmt(last.likes); showUpdated(last.at); }
+load(false);
+</script>
+</body>
+</html>
