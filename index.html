@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f1115">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>MakerWorld Dashboard</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--line:#2a2e38;--txt:#e8eaf0;--muted:#8a90a0;--acc:#4fd1c5;--warn:#f6ad55;--bad:#fc8181}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Arial,sans-serif;background:var(--bg);color:var(--txt);padding:12px 12px 60px}
+h1{font-size:1.4rem;margin:4px 0}
+h2{font-size:1.05rem;color:var(--acc);margin:0 0 10px}
+.sub{color:var(--muted);font-size:.85rem;margin-bottom:12px}
+nav{display:flex;gap:6px;overflow-x:auto;margin-bottom:14px;position:sticky;top:0;background:var(--bg);padding:6px 0;z-index:5}
+nav button{background:var(--card);color:var(--txt);border:1px solid var(--line);white-space:nowrap}
+nav button.on{background:var(--acc);color:#06201d;border-color:var(--acc)}
+.tab{display:none}.tab.on{display:block}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.card{background:var(--card);border-radius:12px;padding:14px;margin-bottom:12px}
+input,textarea{background:#0c0e12;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;width:100%;margin:3px 0}
+textarea{min-height:110px;font-family:monospace;font-size:.82rem;direction:ltr;text-align:left}
+button{background:var(--acc);color:#06201d;border:0;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;margin:4px 4px 4px 0;font-size:.9rem}
+button.sec{background:var(--card);color:var(--txt);border:1px solid var(--line)}
+button.del{background:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1;min-width:100px}
+.stat{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)}
+.stat b{color:var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+th,td{padding:7px 5px;border-bottom:1px solid var(--line);text-align:right}
+th{color:var(--muted);font-weight:600}
+.idea{background:#1f232c;border-right:3px solid var(--warn);padding:8px 10px;border-radius:6px;margin:6px 0;font-size:.9rem}
+.tag{display:inline-block;background:#1f232c;border-radius:20px;padding:3px 9px;margin:2px;font-size:.8rem}
+.hint{color:var(--muted);font-size:.8rem;margin:4px 0}
+</style>
+</head>
+<body>
+
+<h1>לוח בקרה ל-MakerWorld</h1>
+<div class="sub">הנתונים נשמרים בדפדפן שלך בלבד. מומלץ לגבות מדי פעם מלשונית "ייבוא/ייצוא".</div>
+
+<nav>
+  <button class="on" data-tab="dash">דשבורד</button>
+  <button data-tab="models">מודלים</button>
+  <button data-tab="ideas">רעיונות</button>
+  <button data-tab="io">ייבוא/ייצוא</button>
+</nav>
+
+<section class="tab on" id="tab-dash">
+  <div class="grid">
+    <div class="card"><h2>סטטיסטיקות</h2><div id="stats"></div></div>
+    <div class="card"><h2>5 המודלים הכי אהובים</h2><div id="top"></div></div>
+    <div class="card"><h2>ביצועים לפי קטגוריה</h2><div id="cats"></div></div>
+    <div class="card"><h2>מודלים עם מעט הורדות</h2><div id="weak"></div></div>
+  </div>
+</section>
+
+<section class="tab" id="tab-models">
+  <div class="card">
+    <h2>הוספה / עריכה</h2>
+    <input id="fId" type="hidden">
+    <div class="row">
+      <input id="fName" placeholder="שם המודל">
+      <input id="fCat" placeholder="קטגוריה (Fidget, Decor...)">
+    </div>
+    <input id="fTags" placeholder="תגיות, מופרדות ברווח">
+    <div class="row">
+      <input id="fLikes" type="number" placeholder="לייקים" min="0">
+      <input id="fDown" type="number" placeholder="הורדות" min="0">
+      <input id="fPrints" type="number" placeholder="הדפסות" min="0">
+    </div>
+    <button onclick="saveModel()">שמור</button>
+    <button class="sec" onclick="clearForm()">נקה</button>
+  </div>
+  <div class="card">
+    <h2>כל המודלים</h2>
+    <input id="search" placeholder="חיפוש לפי שם, קטגוריה או תגית" oninput="renderModels()">
+    <div style="overflow-x:auto"><table id="modelTable"></table></div>
+  </div>
+</section>
+
+<section class="tab" id="tab-ideas">
+  <div class="card">
+    <h2>העדפות שלי</h2>
+    <div class="hint">מילים שמייצגות מה שאתה אוהב להדפיס, מופרדות בפסיקים.</div>
+    <input id="prefs" placeholder="fidget, flexi, articulated, gear, cube">
+  </div>
+  <div class="card">
+    <h2>מודלים פופולריים באתר</h2>
+    <div class="hint">שורה לכל מודל: שם,קטגוריה,תגיות. העתק מדפי Trending.</div>
+    <textarea id="trend" placeholder="Flexi Dragon,Fidget,flexi dragon articulated"></textarea>
+    <button onclick="saveTrend()">שמור ונתח</button>
+  </div>
+  <div class="card"><h2>רעיונות להעלאה</h2><div id="ideas"></div></div>
+</section>
+
+<section class="tab" id="tab-io">
+  <div class="card">
+    <h2>ייצוא</h2>
+    <button onclick="exportCSV()">הורד CSV של המודלים</button>
+    <button class="sec" onclick="exportJSON()">גיבוי מלא (JSON)</button>
+  </div>
+  <div class="card">
+    <h2>ייבוא</h2>
+    <div class="hint">CSV בפורמט: שם,קטגוריה,תגיות,לייקים,הורדות,הדפסות. ייבוא CSV מוסיף מודלים. ייבוא JSON מחליף את כל הנתונים.</div>
+    <input type="file" accept=".csv,.json" onchange="importFile(this)">
+  </div>
+  <div class="card">
+    <h2>איפוס</h2>
+    <button class="del" onclick="resetAll()">מחק את כל הנתונים</button>
+  </div>
+</section>
+
+<script>
+const KEY='mw_dashboard_v1';
+let S=JSON.parse(localStorage.getItem(KEY)||'null')||{models:[],trend:'',prefs:'fidget, flexi, articulated, gear, cube'};
+const $=id=>document.getElementById(id);
+const save=()=>localStorage.setItem(KEY,JSON.stringify(S));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const FIDGET=['fidget','flexi','spinner','cube','gear','pop','stress','articulated','sensory'];
+
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.classList.remove('on'));
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');$('tab-'+b.dataset.tab).classList.add('on');renderAll();
+});
+
+/* ---------- מודלים ---------- */
+function saveModel(){
+  const name=$('fName').value.trim();
+  if(!name)return alert('צריך שם למודל');
+  const m={id:$('fId').value||uid(),name,cat:$('fCat').value.trim()||'אחר',tags:$('fTags').value.trim(),
+    likes:+$('fLikes').value||0,downloads:+$('fDown').value||0,prints:+$('fPrints').value||0};
+  const i=S.models.findIndex(x=>x.id===m.id);
+  i>=0?S.models[i]=m:S.models.push(m);
+  save();clearForm();renderAll();
+}
+function editModel(id){
+  const m=S.models.find(x=>x.id===id);if(!m)return;
+  $('fId').value=m.id;$('fName').value=m.name;$('fCat').value=m.cat;$('fTags').value=m.tags;
+  $('fLikes').value=m.likes;$('fDown').value=m.downloads;$('fPrints').value=m.prints;
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function deleteModel(id){
+  if(!confirm('למחוק את המודל?'))return;
+  S.models=S.models.filter(x=>x.id!==id);save();renderAll();
+}
+function clearForm(){['fId','fName','fCat','fTags','fLikes','fDown','fPrints'].forEach(i=>$(i).value='')}
+function renderModels(){
+  const q=$('search').value.toLowerCase();
+  const list=S.models.filter(m=>(m.name+' '+m.cat+' '+m.tags).toLowerCase().includes(q))
+    .sort((a,b)=>b.likes-a.likes);
+  $('modelTable').innerHTML='<tr><th>שם</th><th>קטגוריה</th><th>♥</th><th>הורדות</th><th>הדפסות</th><th></th></tr>'+
+    (list.map(m=>`<tr><td>${esc(m.name)}</td><td>${esc(m.cat)}</td><td>${m.likes}</td><td>${m.downloads}</td><td>${m.prints}</td>
+    <td><button class="sec" onclick="editModel('${m.id}')">ערוך</button><button class="del" onclick="deleteModel('${m.id}')">מחק</button></td></tr>`).join('')
+    ||'<tr><td colspan="6">אין מודלים עדיין</td></tr>');
+}
+
+/* ---------- דשבורד ---------- */
+function renderDash(){
+  const M=S.models;
+  const sum=k=>M.reduce((a,m)=>a+(+m[k]||0),0);
+  if(!M.length){$('stats').innerHTML='<div class="hint">הוסף מודלים בלשונית "מודלים".</div>';$('top').innerHTML='';$('cats').innerHTML='';$('weak').innerHTML='';return}
+  $('stats').innerHTML=[
+    ['מספר מודלים',M.length],['סה"כ לייקים',sum('likes')],['סה"כ הורדות',sum('downloads')],
+    ['סה"כ הדפסות',sum('prints')],['ממוצע לייקים למודל',(sum('likes')/M.length).toFixed(1)],
+    ['הדפסות ל-100 הורדות',sum('downloads')?(sum('prints')/sum('downloads')*100).toFixed(1):'—']
+  ].map(([k,v])=>`<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');
+  $('top').innerHTML='<ol>'+[...M].sort((a,b)=>b.likes-a.likes).slice(0,5)
+    .map(m=>`<li>${esc(m.name)} — ${m.likes} לייקים, ${m.downloads} הורדות</li>`).join('')+'</ol>';
+  const cats={};
+  M.forEach(m=>{cats[m.cat]=cats[m.cat]||{n:0,likes:0};cats[m.cat].n++;cats[m.cat].likes+=+m.likes||0});
+  $('cats').innerHTML=Object.entries(cats).sort((a,b)=>b[1].likes-a[1].likes)
+    .map(([c,v])=>`<div class="stat"><span>${esc(c)} (${v.n})</span><b>${v.likes} לייקים</b></div>`).join('');
+  $('weak').innerHTML=[...M].sort((a,b)=>a.downloads-b.downloads).slice(0,5)
+    .map(m=>`<div class="stat"><span>${esc(m.name)}</span><b>${m.downloads} הורדות</b></div>`).join('');
+}
+
+/* ---------- רעיונות ---------- */
+function parseLines(t){return t.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>l.split(',').map(s=>s.trim()))}
+function saveTrend(){S.trend=$('trend').value;save();renderIdeas()}
+function renderIdeas(){
+  $('prefs').value=S.prefs;
+  const prefWords=S.prefs.toLowerCase().split(',').map(s=>s.trim()).filter(Boolean);
+  const mine=S.models;
+  const myCats=new Set(mine.map(m=>m.cat.toLowerCase()));
+  const trend=parseLines($('trend').value||S.trend||'');
+  let html='';
+  if(!trend.length&&!mine.length){$('ideas').innerHTML='הוסף מודלים או הדבק מודלים פופולריים כדי לקבל רעיונות.';return}
+  const catCount={},tagCount={};
+  trend.forEach(r=>{
+    const c=(r[1]||'אחר').toLowerCase();catCount[c]=(catCount[c]||0)+1;
+    (r[2]||'').toLowerCase().split(/\s+/).filter(w=>w.length>3).forEach(w=>tagCount[w]=(tagCount[w]||0)+1);
+  });
+  const gaps=Object.entries(catCount).filter(([c])=>!myCats.has(c)).sort((a,b)=>b[1]-a[1]).slice(0,4);
+  if(gaps.length){
+    html+='<h3 style="font-size:.95rem">קטגוריות פופולריות שאין לך בהן מודלים</h3>';
+    html+=gaps.map(([c,n])=>`<div class="idea">${esc(c)} — ${n} מודלים פופולריים בדף שהדבקת</div>`).join('');
+  }
+  const hot=Object.entries(tagCount).sort((a,b)=>b[1]-a[1]).slice(0,8).map(e=>e[0]);
+  if(hot.length)html+='<h3 style="font-size:.95rem">תגיות חמות</h3><div>'+hot.map(t=>`<span class="tag">${esc(t)}</span>`).join('')+'</div>';
+  const match=trend.filter(r=>prefWords.some(w=>(r[0]+' '+(r[2]||'')).toLowerCase().includes(w)));
+  if(match.length){
+    html+='<h3 style="font-size:.95rem">מודלים פופולריים שמתאימים להעדפות שלך</h3>';
+    html+=match.slice(0,5).map(r=>`<div class="idea">${esc(r[0])} — נסה גרסה משלך עם שינוי קטן</div>`).join('');
+  }
+  const ownFidget=mine.filter(m=>FIDGET.some(w=>(m.name+' '+m.cat).toLowerCase().includes(w))).length;
+  if(mine.length&&ownFidget<mine.length/2)
+    html+=`<div class="idea">רוב המודלים שלך אינם פידג'טים. לפי ההעדפות שהגדרת כדאי להגדיל את הקטגוריה הזו.</div>`;
+  $('ideas').innerHTML=html||'אין הצעות כרגע.';
+}
+$('prefs').onchange=()=>{S.prefs=$('prefs').value;save();renderIdeas()};
+
+/* ---------- ייצוא / ייבוא ---------- */
+function download(name,text,type){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();
+}
+function exportCSV(){
+  const rows=[['שם','קטגוריה','תגיות','לייקים','הורדות','הדפסות']]
+    .concat(S.models.map(m=>[m.name,m.cat,m.tags,m.likes,m.downloads,m.prints]));
+  const csv='﻿'+rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
+  download('makerworld-models.csv',csv,'text/csv');
+}
+function exportJSON(){download('makerworld-backup.json',JSON.stringify(S,null,2),'application/json')}
+function importFile(input){
+  const f=input.files[0];if(!f)return;
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{
+      if(f.name.endsWith('.json')){
+        const d=JSON.parse(reader.result);
+        if(!Array.isArray(d.models))throw new Error('קובץ לא תקין');
+        S=d;
+      }else{
+        const lines=reader.result.replace(/^﻿/,'').split('\n').map(l=>l.trim()).filter(Boolean);
+        lines.slice(1).forEach(l=>{
+          const r=l.split(',').map(s=>s.replace(/^"|"$/g,'').trim());
+          if(!r[0])return;
+          S.models.push({id:uid(),name:r[0],cat:r[1]||'אחר',tags:r[2]||'',
+            likes:+r[3]||0,downloads:+r[4]||0,prints:+r[5]||0});
+        });
+      }
+      save();renderAll();alert('הייבוא הסתיים');
+    }catch(e){alert('שגיאה בייבוא: '+e.message)}
+  };
+  reader.readAsText(f);
+}
+function resetAll(){
+  if(!confirm('למחוק את כל הנתונים? לא ניתן לשחזר.'))return;
+  S={models:[],trend:'',prefs:'fidget, flexi, articulated, gear, cube'};save();renderAll();
+}
+
+function renderAll(){
+  renderDash();renderModels();renderIdeas();
+  $('trend').value=S.trend||'';
+}
+
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+renderAll();
+</script>
+</body>
+</html>
