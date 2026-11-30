@@ -187,6 +187,7 @@ svg.chart{width:100%;height:auto;display:block}
   <main>
     <section id="sec-overview" class="view" aria-label="Overview">
       <div class="kpis" id="kpis"></div>
+      <div id="totalsSettings"></div>
       <div class="grid2">
         <div class="card"><div class="card-head"><h2 id="hCompare"></h2></div><div id="compare"></div></div>
         <div class="card"><div class="card-head"><h2 id="hRecon"></h2></div><div id="recon"></div></div>
@@ -283,7 +284,8 @@ const T = {
     hTop:'מובילים', hCompareModels:'השוואת שני מודלים', hPatterns:'דפוסים בין המודלים',
     hGrowth:'צמיחה לפי צילומים שמורים', hTopChart:'10 המודלים המובילים בהורדות',
     hInsights:'תובנות והמלצות', hUnavail:'מה לא זמין כרגע',
-    kpi:{ followers:'עוקבים', following:'עוקב אחרי', likes:'לייקים', downloads:'הורדות', prints:'הדפסות', boosts:'Boosts', collections:'אוספים', level:'רמה', models:'מודלים' },
+    kpi:{ followers:'עוקבים', following:'עוקב אחרי', likes:'לייקים', downloadsGross:'הורדות · ברוטו', downloadsNet:'הורדות · נטו', printsGross:'הדפסות · ברוטו', printsNet:'הדפסות · נטו', boosts:'Boosts', collections:'אוספים', level:'רמה', models:'מודלים' },
+    totalsH:'הדפסות ברוטו', totalsHelp:'ה־API לא מספק סך הדפסות מצטבר בפרופיל. הזן כאן את המספר שמופיע ב־Creator Center; הוא יישמר בדפדפן הזה בלבד.', totalsLabel:'סך ההדפסות ב־Creator Center', totalsSave:'שמור נתון', totalsSaved:'הנתון נשמר בדפדפן הזה.'
     cmp:{ followers:'עוקבים', likes_received:'לייקים', downloads_received:'הורדות', boosts_received:'Boosts', collections_received:'אוספים' },
     fType:{ all:'כל הסוגים', '3d':'תלת-מימד', '2d':'לייזר / חיתוך' },
     fFlag:{ all:'כל המודלים', exclusive:'בלעדיים', featured:'מודגשים', official:'רשמיים', printable:'ניתנים להדפסה', contest:'בתחרות' },
@@ -346,7 +348,8 @@ const T = {
     hTop:'Top models', hCompareModels:'Compare two models', hPatterns:'Patterns across models',
     hGrowth:'Growth from saved snapshots', hTopChart:'Top 10 models by downloads',
     hInsights:'Insights and recommendations', hUnavail:'Not available right now',
-    kpi:{ followers:'Followers', following:'Following', likes:'Likes', downloads:'Downloads', prints:'Prints', boosts:'Boosts', collections:'Collections', level:'Level', models:'Models' },
+    kpi:{ followers:'Followers', following:'Following', likes:'Likes', downloadsGross:'Downloads · gross', downloadsNet:'Downloads · net', printsGross:'Prints · gross', printsNet:'Prints · net', boosts:'Boosts', collections:'Collections', level:'Level', models:'Models' },
+    totalsH:'Gross prints', totalsHelp:'The API does not provide a cumulative profile-level prints total. Enter the number shown in Creator Center; it is stored in this browser only.', totalsLabel:'Total prints in Creator Center', totalsSave:'Save value', totalsSaved:'Saved in this browser.'
     cmp:{ followers:'Followers', likes_received:'Likes', downloads_received:'Downloads', boosts_received:'Boosts', collections_received:'Collections' },
     fType:{ all:'All types', '3d':'3D', '2d':'Laser / cutting' },
     fFlag:{ all:'All models', exclusive:'Exclusive', featured:'Featured', official:'Official', printable:'Printable', contest:'In contest' },
@@ -505,25 +508,33 @@ function renderOverview(){
     $('compare').innerHTML = ''; $('recon').innerHTML = ''; return;
   }
   const p = profile, k = t.kpi;
-  // MakerWorld's profile overview shows the sum of published-model activity.
-  // Calculate downloads and prints from the complete, pagination-verified model list
-  // instead of using the separate /user downloads_received field.
+  // Gross downloads come from the cumulative profile counter; net totals sum
+  // only models currently returned by the complete, pagination-verified API list.
   const modelTotal = key => models ? models.models.reduce((sum, model) => sum + num(model[key]), 0) : null;
   const modelDownloads = modelTotal('downloads');
   const modelPrints = modelTotal('prints');
+  const grossPrintsRaw = localStorage.getItem('mw_gross_prints');
+  const grossPrints = grossPrintsRaw !== null && grossPrintsRaw.trim() !== '' && Number.isFinite(Number(grossPrintsRaw))
+    ? Number(grossPrintsRaw) : null;
   // Prefer the profile's direct level; fall back to the same creator level
   // exposed on the user's published models. Never hardcode a level.
   const currentLevel = typeof p.level === 'number' ? p.level
     : (typeof models?.creator_level === 'number' ? models.creator_level : null);
   const cards = [
     [k.followers, p.followers], [k.following, p.following], [k.likes, p.likes_received],
-    [k.downloads, modelDownloads], [k.prints, modelPrints],
+    [k.downloadsGross, p.downloads_received], [k.downloadsNet, modelDownloads],
+    [k.printsGross, grossPrints], [k.printsNet, modelPrints],
     [k.boosts, p.boosts_received], [k.collections, p.collections_received], [k.level, currentLevel], [k.models, models ? models.total : null]
   ];
   $('kpis').innerHTML = cards.map(([l, v]) => {
     const dash = typeof v !== 'number';
     return `<div class="kpi"><div class="l">${esc(l)}</div><div class="v${dash ? ' dash' : ''}">${fmt(v)}</div></div>`;
   }).join('');
+  $('totalsSettings').innerHTML = '<div class="card"><div class="card-head"><h2>' + esc(t.totalsH) + '</h2></div>' +
+    '<p class="sub">' + esc(t.totalsHelp) + '</p>' +
+    '<div class="form-grid two"><input id="grossPrintsInput" type="number" min="0" step="1" inputmode="numeric" placeholder="' + esc(t.totalsLabel) + '" value="' + (grossPrints === null ? '' : grossPrints) + '">' +
+    '<button class="btn primary" type="button" onclick="saveGrossPrints()">' + esc(t.totalsSave) + '</button></div>' +
+    (grossPrints === null ? '' : '<div class="foot-note">' + esc(t.totalsSaved) + '</div>') + '</div>';
 
   const keys = ['followers','likes_received','downloads_received','boosts_received','collections_received'];
   const max = Math.max(1, ...keys.map(x => num(p[x])));
@@ -540,6 +551,19 @@ function renderOverview(){
     rows.map(([mk, pk]) => { const pv = num(p[pk]), sv = sum(mk); return `<tr><td>${esc(t.m[mk])}</td><td class="n">${fmt(pv)}</td><td class="n">${fmt(sv)}</td><td class="n">${fmt(pv - sv)}</td></tr>`; }).join('') +
     `</table></div><div class="foot-note">${esc(t.gapNote)} ${calcBadge()}</div>` +
     `<div class="insight est"><b>${esc(t.scopeH)}</b><br>${esc(t.scopeBody)}</div>`;
+}
+
+function saveGrossPrints(){
+  const input = document.getElementById('grossPrintsInput');
+  if (!input) return;
+  const raw = input.value.trim();
+  if (raw === '') localStorage.removeItem('mw_gross_prints');
+  else {
+    const value = Number(raw);
+    if (!Number.isSafeInteger(value) || value < 0) return alert(bi('יש להזין מספר שלם וחיובי או אפס.','Enter a whole number greater than or equal to zero.'));
+    localStorage.setItem('mw_gross_prints', String(value));
+  }
+  renderAll();
 }
 
 /* ---------- models grid ---------- */
