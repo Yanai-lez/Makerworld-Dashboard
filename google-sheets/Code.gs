@@ -95,7 +95,7 @@ function doPost(e) {
     ]);
 
     const rawJson = JSON.stringify(body);
-    const chunks = rawJson.match(/[\\s\\S]{1,40000}/g) || [''];
+    const chunks = rawJson.match(/[\s\S]{1,40000}/g) || [''];
     rawSheet.getRange(rawSheet.getLastRow() + 1, 1, chunks.length, 4)
       .setValues(chunks.map((chunk, i) => [snapshotId, fetchedAt, i + 1, chunk]));
     return output({
