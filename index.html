@@ -505,9 +505,13 @@ function renderOverview(){
     $('compare').innerHTML = ''; $('recon').innerHTML = ''; return;
   }
   const p = profile, k = t.kpi;
+  // Prefer the profile's direct level; fall back to the same creator level
+  // exposed on the user's published models. Never hardcode a level.
+  const currentLevel = typeof p.level === 'number' ? p.level
+    : (typeof models?.creator_level === 'number' ? models.creator_level : null);
   const cards = [
     [k.followers, p.followers], [k.following, p.following], [k.likes, p.likes_received], [k.downloads, p.downloads_received],
-    [k.boosts, p.boosts_received], [k.collections, p.collections_received], [k.level, p.level], [k.models, models ? models.total : null]
+    [k.boosts, p.boosts_received], [k.collections, p.collections_received], [k.level, currentLevel], [k.models, models ? models.total : null]
   ];
   $('kpis').innerHTML = cards.map(([l, v]) => {
     const dash = typeof v !== 'number';
