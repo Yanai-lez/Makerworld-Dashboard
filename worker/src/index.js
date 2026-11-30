@@ -78,7 +78,14 @@ function pickModel(m) {
   for (const k of MODEL_FLAGS) out[k] = typeof m?.[k] === 'boolean' ? m[k] : null;
   out.tags = Array.isArray(m?.tags) ? m.tags.filter(t => typeof t === 'string') : [];
   out.creator = m?.creator
-    ? { uid: m.creator.uid ?? null, handle: m.creator.handle ?? null, name: m.creator.name ?? null, url: m.creator.url ?? null }
+    ? {
+        uid: m.creator.uid ?? null,
+        handle: m.creator.handle ?? null,
+        name: m.creator.name ?? null,
+        url: m.creator.url ?? null,
+        // MakerWorld exposes the creator's current level on each model.
+        level: typeof m.creator.level === 'number' && Number.isFinite(m.creator.level) ? m.creator.level : null,
+      }
     : null;
   return out;
 }
@@ -180,8 +187,8 @@ async function fetchAllModelsOfType(env, user, type) {
 
 async function getModels(env, ctx, user, force) {
   const cache = caches.default;
-  // v2 key: ignores any stale cached result from the buggy v1 parser.
-  const cacheKey = new Request('https://cache.local/models-v2/' + encodeURIComponent(user));
+  // v3 includes creator.level; bypass older cached model responses that did not retain it.
+  const cacheKey = new Request('https://cache.local/models-v3/' + encodeURIComponent(user));
 
   {
     const hit = await cache.match(cacheKey);
@@ -217,8 +224,13 @@ async function getModels(env, ctx, user, force) {
     return { ok: false, status: 502, error: 'incomplete',
       message: 'received ' + models.length + ' models but the API reports ' + expected, totals_by_type: byType };
 
+  // The profile endpoint may return level:null. The models endpoint includes
+  // the creator's current level, so use the first valid value from this user's models.
+  const creatorLevel = models.find(m => typeof m.creator?.level === 'number' && Number.isFinite(m.creator.level))?.creator.level ?? null;
+
   const data = {
     user,
+    creator_level: creatorLevel,
     total: models.length,
     totals_by_type: byType,
     pages_fetched: pages,
