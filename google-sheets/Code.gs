@@ -55,7 +55,7 @@ function doPost(e) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const modelSheet = getSheet(ss, API_TABS.models, MODEL_HEADERS);
     const historySheet = getSheet(ss, API_TABS.history, HISTORY_HEADERS);
-    const rawSheet = getSheet(ss, API_TABS.raw, ['snapshot_id', 'fetched_at', 'payload_json']);
+    const rawSheet = getSheet(ss, API_TABS.raw, ['snapshot_id', 'fetched_at', 'chunk_index', 'payload_json_chunk']);
 
     const modelRows = models.models.map(m => [
       snapshotId, fetchedAt, clean(m.id), clean(m.title), clean(m.url),
@@ -79,6 +79,13 @@ function doPost(e) {
     const hasAll = key => models.models.every(m => typeof m[key] === 'number' && Number.isFinite(m[key]));
     const totals = key => hasAll(key) ? sumKnown(key) : '';
     const p = profile;
+    const priorIds = historySheet.getLastRow() > 1
+      ? historySheet.getRange(2, 1, historySheet.getLastRow() - 1, 1).getDisplayValues().flat()
+      : [];
+    if (priorIds.includes(snapshotId)) {
+      return output({ ok: true, already_recorded: true, snapshot_id: snapshotId, models_written: modelRows.length }, 200);
+    }
+
     historySheet.appendRow([
       snapshotId, fetchedAt, clean(models.source), models.total,
       numericOrBlank(p.followers), numericOrBlank(p.following),
@@ -87,7 +94,10 @@ function doPost(e) {
       totals('likes'), totals('downloads'), totals('prints'), totals('boosts'), totals('collections')
     ]);
 
-    rawSheet.appendRow([snapshotId, fetchedAt, JSON.stringify(body).slice(0, 45000)]);
+    const rawJson = JSON.stringify(body);
+    const chunks = rawJson.match(/[\\s\\S]{1,40000}/g) || [''];
+    rawSheet.getRange(rawSheet.getLastRow() + 1, 1, chunks.length, 4)
+      .setValues(chunks.map((chunk, i) => [snapshotId, fetchedAt, i + 1, chunk]));
     return output({
       ok: true, snapshot_id: snapshotId, models_written: modelRows.length,
       history_rows: Math.max(0, historySheet.getLastRow() - 1)
