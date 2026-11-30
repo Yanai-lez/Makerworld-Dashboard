@@ -97,6 +97,7 @@ svg.chart{width:100%;height:auto;display:block}
     <h2 id="hOverview"></h2>
     <div class="kpis" id="kpis"></div>
     <div class="card"><h3 id="hCompare"></h3><div id="compare"></div></div>
+    <div class="card"><h3 id="hRecon"></h3><div id="recon"></div></div>
   </section>
 
   <section id="sec-models">
@@ -332,6 +333,7 @@ function applyStatic(){
   $('secNav').innerHTML = [['sec-overview',t.navOverview],['sec-models',t.navModels],['sec-analytics',t.navAnalytics],['sec-trends',t.navTrends],['sec-insights',t.navInsights],['sec-manual',t.navManual]]
     .map(([id, l]) => `<a href="#${id}">${esc(l)}</a>`).join('');
   $('hOverview').textContent = t.hOverview; $('hCompare').textContent = t.hCompare;
+  $('hRecon').textContent = bi('התאמה: פרופיל מול מודלים', 'Reconciliation: profile vs models');
   $('hModels').textContent = t.hModels; $('hTop').textContent = t.hTop;
   $('hCompareModels').textContent = t.hCompareModels; $('hPatterns').textContent = t.hPatterns;
   $('hGrowth').textContent = t.hGrowth; $('hTopChart').textContent = t.hTopChart;
@@ -344,6 +346,17 @@ function applyStatic(){
   $('unavail').innerHTML = t.unavail.map(([h, d]) => `<li><div><b>${esc(h)}</b><small>${esc(d)}</small></div></li>`).join('');
 }
 
+function bi(he, en){ return lang === 'he' ? he : en; }
+function renderRecon(){
+  const el = $('recon');
+  if (!profile || !models) { el.innerHTML = `<div class="empty">${esc(bi('אין נתונים עדיין.', 'No data yet.'))}</div>`; return; }
+  const M = models.models;
+  const sum = k => M.reduce((a, x) => a + num(x[k]), 0);
+  const rows = [['likes', 'likes_received'], ['downloads', 'downloads_received'], ['boosts', 'boosts_received'], ['collections', 'collections_received']];
+  el.innerHTML = `<table><tr><th>${esc(bi('מדד', 'Metric'))}</th><th class="n">${esc(bi('פרופיל', 'Profile'))}</th><th class="n">${esc(bi('סכום מודלים', 'Sum of models'))}</th><th class="n">${esc(bi('פער', 'Gap'))}</th></tr>` +
+    rows.map(([mk, pk]) => { const pv = num(profile[pk]), sv = sum(mk); return `<tr><td>${esc(T[lang].m[mk] || mk)}</td><td class="n">${fmt(pv)}</td><td class="n">${fmt(sv)}</td><td class="n">${fmt(pv - sv)}</td></tr>`; }).join('') +
+    `</table><div class="meta">${esc(bi('פער = פרופיל פחות סכום המודלים הרשומים. ה-API לא מסביר את הפער, ולכן לא מוצגת לו סיבה.', 'Gap = profile minus the sum of listed models. The API docs do not explain the gap, so no cause is shown.'))} ${calcBadge()}</div>`;
+}
 function calcBadge(){ return "<span class=\"badge calc\">" + (lang === "he" ? "מחושב" : "Calculated") + "</span>"; }
 function showError(code, detail){
   const t = T[lang];
@@ -386,7 +399,7 @@ function renderModelGrid(){
   const type = $('fType').value, flag = $('fFlag').value, sort = $('fSort').value;
   let list = models.models.filter(m => {
     if (type !== 'all' && m.type !== type) return false;
-    if (flag !== 'all' && m[flag] !== true) return false;
+    if (flag !== 'all' && (flag === 'contest' ? m.contest == null : m[flag] !== true)) return false;
     if (q) {
       const hay = [m.title, (m.tags || []).join(' '), m.creator?.handle, m.creator?.name].join(' ').toLowerCase();
       if (!hay.includes(q)) return false;
@@ -398,7 +411,10 @@ function renderModelGrid(){
     if (sort === 'created_at') return String(b.created_at || '').localeCompare(String(a.created_at || ''));
     return num(b[sort]) - num(a[sort]);
   });
-  $('modelCount').textContent = t.showing(list.length, models.total);
+  const sumOf = k => list.reduce((a, x) => a + num(x[k]), 0);
+  $('modelCount').innerHTML = esc(t.showing(list.length, models.total)) + '<br>' + esc(bi(
+    `סה"כ בתצוגה: לייקים ${fmt(sumOf('likes'))} · הורדות ${fmt(sumOf('downloads'))} · הדפסות ${fmt(sumOf('prints'))} · Boosts ${fmt(sumOf('boosts'))} · אוספים ${fmt(sumOf('collections'))} · תגובות ${fmt(sumOf('comments'))}`,
+    `Totals shown: likes ${fmt(sumOf('likes'))} · downloads ${fmt(sumOf('downloads'))} · prints ${fmt(sumOf('prints'))} · boosts ${fmt(sumOf('boosts'))} · collections ${fmt(sumOf('collections'))} · comments ${fmt(sumOf('comments'))}`));
   if (!list.length) { $('modelGrid').innerHTML = `<div class="empty">${esc(t.noModels)}</div>`; return; }
   const m = t.m;
   $('modelGrid').innerHTML = '<div class="mgrid">' + list.map(x => {
@@ -413,6 +429,8 @@ function renderModelGrid(){
       <div class="body">
         <a class="t" href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener noreferrer">${esc(x.title || '—')}</a>
         <div>${badges}</div>
+        <div class="meta" style="margin:0">${esc(x.license || '')}</div>
+        <div class="meta" style="margin:0">${(x.tags || []).slice(0, 4).map(tg => '#' + esc(tg)).join(' ')}</div>
         <div class="st">
           <span>${esc(m.likes)} <b>${fmt(x.likes)}</b></span>
           <span>${esc(m.downloads)} <b>${fmt(x.downloads)}</b></span>
@@ -470,7 +488,8 @@ function renderAnalytics(){
     .map(([tg, arr]) => ({ tg, ...groupStats(arr) })).sort((a, b) => (b.dl ?? 0) - (a.dl ?? 0)).slice(0, 12);
 
   const typeRows = ['3d','2d'].map(tp => ({ key: tp, ...groupStats(M.filter(x => x.type === tp)) })).filter(r => r.n > 0);
-  const flagRows = ['exclusive','featured','official','printable','contest'].map(f => ({ key: f, ...groupStats(M.filter(x => x[f] === true)) })).filter(r => r.n > 0);
+  const flagRows = ['exclusive','featured','official','printable','contest'].map(f => ({ key: f, ...groupStats(M.filter(x => f === 'contest' ? x.contest != null : x[f] === true)) })).filter(r => r.n > 0);
+  const licRows = [...new Set(M.map(x => x.license).filter(Boolean))].map(l => ({ key: l, ...groupStats(M.filter(x => x.license === l)) }));
 
   const table = (title, rows, labelFn) => rows.length
     ? `<h3>${esc(title)}</h3><table><tr><th>${esc(lang==='he'?'קבוצה':'Group')}</th><th class="n">${esc(t.count)}</th><th class="n">${esc(t.avgDl)}</th><th class="n">${esc(t.avgLk)}</th></tr>` +
@@ -485,6 +504,7 @@ function renderAnalytics(){
     `<div class="meta">${esc(lang==='he'?'הערכים מחושבים רק מתוך המודלים שלך.':'Values are calculated only from your own models.')} ${calcBadge()}</div>` +
     table(t.typeStats, typeRows, typeLabel) +
     table(t.flagStats, flagRows, flagLabel) +
+    table(bi('לפי רישיון', 'By license'), licRows, r => r.key) +
     table(t.tagStats, tagRows, r => r.tg) +
     `<h3>${esc(t.outliers)}</h3>
      <div class="meta">${esc(t.strong)}: <b>${outH.length}</b> · ${esc(t.weak)}: <b>${outL.length}</b></div>
@@ -551,6 +571,12 @@ function renderInsights(){
     const L = num(profile.likes_received), D = num(profile.downloads_received), B = num(profile.boosts_received);
     if (D > 0 && L > 0) out.push({ s: t.ins.dpl(ratio(D, L)), data: true });
     if (D > 0) out.push({ s: t.ins.bpd(ratio(B * 100, D)), data: true });
+    if (models && models.models.length) {
+      const dsum = models.models.reduce((a, x) => a + num(x.downloads), 0);
+      const psum = models.models.reduce((a, x) => a + num(x.prints), 0);
+      if (dsum > 0 && D > dsum) out.push({ s: bi(`ההורדות בפרופיל (${fmt(D)}) גבוהות ב-${fmt(D - dsum)} מסכום המודלים הרשומים (${fmt(dsum)}). ה-API לא מסביר את הפער.`, `Profile downloads (${fmt(D)}) are ${fmt(D - dsum)} higher than the sum of listed models (${fmt(dsum)}). The API docs do not explain the gap.`), data: true });
+      if (dsum > 0) out.push({ s: bi(`הדפסות מתוך הורדות במודלים הרשומים: ${(psum / dsum * 100).toFixed(1)}%.`, `Prints per download across listed models: ${(psum / dsum * 100).toFixed(1)}%.`), data: true });
+    }
   }
   if (models && models.models.length) {
     const M = models.models;
@@ -745,6 +771,7 @@ function renderAll(){
   renderTrends();
   renderInsights();
   renderManual();
+  renderRecon();
   const when = profile?.fetched_at || models?.fetched_at;
   $('meta').innerHTML = esc(when ? t.updated + new Date(when).toLocaleString(loc()) : t.never) +
     (models?.credits_used ? '<br>' + esc(t.credits) + models.credits_used : '') +
