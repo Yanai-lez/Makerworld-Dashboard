@@ -285,7 +285,7 @@ const T = {
     hGrowth:'צמיחה לפי צילומים שמורים', hTopChart:'10 המודלים המובילים בהורדות',
     hInsights:'תובנות והמלצות', hUnavail:'מה לא זמין כרגע',
     kpi:{ followers:'עוקבים', following:'עוקב אחרי', likes:'לייקים', downloadsGross:'הורדות · ברוטו', downloadsNet:'הורדות · נטו', printsGross:'הדפסות · ברוטו', printsNet:'הדפסות · נטו', boosts:'Boosts', collections:'אוספים', level:'רמה', models:'מודלים' },
-    totalsH:'הדפסות ברוטו', totalsHelp:'ה־API לא מספק סך הדפסות מצטבר בפרופיל. הזן כאן את המספר שמופיע ב־Creator Center; הוא יישמר בדפדפן הזה בלבד.', totalsLabel:'סך ההדפסות ב־Creator Center', totalsSave:'שמור נתון', totalsSaved:'הנתון נשמר בדפדפן הזה.'
+    totalsH:'הדפסות ברוטו', totalsHelp:'ה־API לא מספק סך הדפסות מצטבר בפרופיל. הזן כאן את המספר שמופיע ב־Creator Center; הוא יישמר בדפדפן הזה בלבד.', totalsLabel:'סך ההדפסות ב־Creator Center', totalsSave:'שמור נתון', totalsSaved:'הנתון נשמר בדפדפן הזה.', usageApi:'קרדיטים של API החודש (במכשיר הזה): ', usageWorker:'בקשות Cloudflare Worker החודש (במכשיר הזה): ', usageNote:'המונים נשמרים בדפדפן הזה בלבד. המכסות האמיתיות של החשבונות אינן זמינות לחיבור הנוכחי.'
     cmp:{ followers:'עוקבים', likes_received:'לייקים', downloads_received:'הורדות', boosts_received:'Boosts', collections_received:'אוספים' },
     fType:{ all:'כל הסוגים', '3d':'תלת-מימד', '2d':'לייזר / חיתוך' },
     fFlag:{ all:'כל המודלים', exclusive:'בלעדיים', featured:'מודגשים', official:'רשמיים', printable:'ניתנים להדפסה', contest:'בתחרות' },
@@ -349,7 +349,7 @@ const T = {
     hGrowth:'Growth from saved snapshots', hTopChart:'Top 10 models by downloads',
     hInsights:'Insights and recommendations', hUnavail:'Not available right now',
     kpi:{ followers:'Followers', following:'Following', likes:'Likes', downloadsGross:'Downloads · gross', downloadsNet:'Downloads · net', printsGross:'Prints · gross', printsNet:'Prints · net', boosts:'Boosts', collections:'Collections', level:'Level', models:'Models' },
-    totalsH:'Gross prints', totalsHelp:'The API does not provide a cumulative profile-level prints total. Enter the number shown in Creator Center; it is stored in this browser only.', totalsLabel:'Total prints in Creator Center', totalsSave:'Save value', totalsSaved:'Saved in this browser.'
+    totalsH:'Gross prints', totalsHelp:'The API does not provide a cumulative profile-level prints total. Enter the number shown in Creator Center; it is stored in this browser only.', totalsLabel:'Total prints in Creator Center', totalsSave:'Save value', totalsSaved:'Saved in this browser.', usageApi:'API credits this month (this browser): ', usageWorker:'Cloudflare Worker requests this month (this browser): ', usageNote:'Counters are stored only in this browser. Actual account quotas are not available through the current connection.'
     cmp:{ followers:'Followers', likes_received:'Likes', downloads_received:'Downloads', boosts_received:'Boosts', collections_received:'Collections' },
     fType:{ all:'All types', '3d':'3D', '2d':'Laser / cutting' },
     fFlag:{ all:'All models', exclusive:'Exclusive', featured:'Featured', official:'Official', printable:'Printable', contest:'In contest' },
@@ -409,6 +409,21 @@ let profile = null;
 let models = null;
 let lastCredits = 0;
 let view = 'overview';
+const USAGE_KEY = 'mw_analytics_monthly_usage_v1';
+function usageMonth(){ return new Date().toISOString().slice(0,7); }
+function readUsage(){
+  try {
+    const saved = JSON.parse(localStorage.getItem(USAGE_KEY) || 'null');
+    if (saved && saved.month === usageMonth()) return saved;
+  } catch {}
+  return { month: usageMonth(), apiCredits: 0, workerRequests: 0 };
+}
+function addUsage(field, amount){
+  const u = readUsage();
+  u[field] = Math.max(0, num(u[field]) + num(amount));
+  try { localStorage.setItem(USAGE_KEY, JSON.stringify(u)); } catch {}
+}
+
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const loc = () => lang === 'he' ? 'he-IL' : 'en-US';
@@ -902,6 +917,10 @@ function renderAll(){
   const parts = [];
   parts.push(when ? `<b>${esc(t.updated)}</b>${esc(new Date(when).toLocaleString(loc()))}` : esc(t.never));
   parts.push(esc(t.credits) + `<b>${fmt(lastCredits)}</b>`);
+  const usage = readUsage();
+  parts.push(esc(t.usageApi) + `<b>${fmt(usage.apiCredits)}</b>`);
+  parts.push(esc(t.usageWorker) + `<b>${fmt(usage.workerRequests)}</b>`);
+  parts.push(esc(t.usageNote));
   if (profile?.cached || models?.cached) parts.push(esc(t.cached));
   parts.push(esc(t.refreshNote));
   $('meta').innerHTML = parts.join('<br>');
@@ -909,6 +928,7 @@ function renderAll(){
 
 /* ---------- loading ---------- */
 async function getJson(path, force){
+  addUsage('workerRequests', 1);
   const res = await fetch(WORKER_URL + path + (force ? (path.includes('?') ? '&' : '?') + 'refresh=1' : ''));
   const data = await res.json().catch(() => ({ error: 'bad_json' }));
   return { ok: res.ok && !data.error, data, status: res.status };
@@ -931,6 +951,7 @@ async function load(force){
       else models = m.data;
       lastCredits = (p.ok && !p.data.cached ? (p.data.credits_used || 0) : 0) +
                     (m.ok && !m.data.cached ? (m.data.credits_used || 0) : 0);
+      addUsage('apiCredits', lastCredits);
       if (p.ok && m.ok) {
         saveSnap(profile, models);
         try { localStorage.setItem('mw_analytics_last', JSON.stringify({ profile, models })); } catch {}
