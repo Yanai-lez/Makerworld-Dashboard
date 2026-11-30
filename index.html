@@ -2,179 +2,267 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0f1115">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d11">
+<meta name="description" content="MakerWorld Analytics: profile statistics, every model, performance analysis, trends and recommendations for a MakerWorld creator.">
 <title>MakerWorld Analytics</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
-:root{--bg:#0f1115;--card:#181b22;--card2:#0c0e12;--line:#2a2e38;--txt:#e8eaf0;--muted:#8a90a0;--acc:#4fd1c5;--acc2:#f6ad55;--bad:#fc8181}
+:root{
+  --bg:#0b0d11; --surface:#13161d; --surface2:#1a1e27; --line:#252a36;
+  --text:#e7e9ee; --muted:#8b93a7; --accent:#4fd1c5; --accent-ink:#04201d;
+  --warn:#f6ad55; --calc:#7aa2f7; --bad:#f38b8b;
+  --radius:14px; --gap:14px;
+  color-scheme:dark;
+}
 *{box-sizing:border-box}
-body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif;background:radial-gradient(circle at top,#15303a 0%,var(--bg) 50%);color:var(--txt);min-height:100vh;padding:14px 12px 56px;font-size:15px}
-.wrap{max-width:900px;margin:0 auto}
-header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-h1{font-size:1.2rem;margin:0}
-h2{font-size:1rem;color:var(--acc);margin:0 0 10px}
-h3{font-size:.9rem;margin:14px 0 6px;color:var(--txt)}
-.sub{color:var(--muted);font-size:.82rem;margin:4px 0 10px;line-height:1.5}
-.btn{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:7px 11px;cursor:pointer;font:inherit;font-size:.85rem}
-.btn.primary{background:var(--acc);color:#06201d;border-color:var(--acc);font-weight:700}
-.btn:disabled{opacity:.5}
-nav.sections{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:6px;overflow-x:auto;padding:8px 0;margin:6px 0 10px}
-nav.sections a{color:var(--txt);text-decoration:none;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:6px 12px;font-size:.82rem;white-space:nowrap}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
-.grid2{display:grid;gap:14px;grid-template-columns:1fr}
-@media(min-width:760px){.grid2{grid-template-columns:1fr 1fr}}
-.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}
-@media(min-width:600px){.kpis{grid-template-columns:repeat(4,1fr)}}
-.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
-.kpi .l{color:var(--muted);font-size:.76rem}
-.kpi .v{font-size:1.35rem;font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums;margin-top:3px;word-break:break-all}
-.kpi .c{font-size:.7rem;color:var(--acc2);margin-top:2px}
-.badge{display:inline-block;font-size:.68rem;border-radius:20px;padding:2px 8px;margin-inline-start:6px;vertical-align:middle;white-space:nowrap}
-.badge.fact{background:#12372f;color:var(--acc)}
-.badge.calc{background:#1d2a44;color:#90cdf4}
-.badge.est{background:#3a2c12;color:var(--acc2)}
-.bar-row{display:grid;grid-template-columns:110px 1fr 84px;gap:8px;align-items:center;margin:7px 0;font-size:.84rem}
-.bar-track{background:var(--card2);border-radius:6px;height:12px;overflow:hidden}
-.bar{height:100%;background:linear-gradient(90deg,var(--acc),#38b2ac);border-radius:6px;min-width:2px}
-.bar-val{text-align:end;font-variant-numeric:tabular-nums;font-weight:600}
-.insight{background:#1f232c;border-inline-start:3px solid var(--acc2);padding:10px 12px;border-radius:8px;margin:8px 0;font-size:.9rem;line-height:1.55}
-.insight.data{border-color:var(--acc)}
-.controls{display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:10px}
-@media(min-width:620px){.controls{grid-template-columns:2fr 1fr 1fr 1fr}}
-input,select{background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;font-size:.88rem;width:100%}
-.mgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-@media(min-width:640px){.mgrid{grid-template-columns:repeat(3,1fr)}}
-@media(min-width:900px){.mgrid{grid-template-columns:repeat(4,1fr)}}
-.mcard{background:var(--card2);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
-.mcard img{width:100%;aspect-ratio:1/1;object-fit:cover;background:var(--line);display:block}
-.mcard .body{padding:9px 10px;display:flex;flex-direction:column;gap:6px;flex:1}
-.mcard a.t{color:var(--txt);text-decoration:none;font-size:.86rem;line-height:1.3;min-height:2.6em}
-.mcard .st{display:grid;grid-template-columns:1fr 1fr;gap:3px 8px;font-size:.74rem;color:var(--muted)}
-.mcard .st b{color:var(--txt);font-variant-numeric:tabular-nums}
-.pill{display:inline-block;font-size:.66rem;background:#3a2c12;color:var(--acc2);border-radius:10px;padding:1px 6px;margin-inline-end:4px}
-.pill.ok{background:#12372f;color:var(--acc)}
-table{width:100%;border-collapse:collapse;font-size:.85rem}
-th,td{padding:7px 4px;border-bottom:1px solid var(--line);text-align:start}
-th{color:var(--muted);font-weight:600}
-td.n,th.n{text-align:end;font-variant-numeric:tabular-nums}
-.list{margin:0;padding:0;list-style:none}
-.list li{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:.86rem}
-.list li span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.list li b{color:var(--acc);font-variant-numeric:tabular-nums;white-space:nowrap}
-.unavail li{display:block}
-.unavail small{display:block;color:var(--muted);font-size:.78rem;margin-top:2px}
-.error{display:none;background:#2a1718;border:1px solid #5a2a2d;color:var(--bad);border-radius:12px;padding:12px;font-size:.88rem;margin-bottom:12px;line-height:1.5}
-.error.show{display:block}
-.empty{color:var(--muted);font-size:.88rem;text-align:center;padding:14px;border:1px dashed var(--line);border-radius:12px}
-.spinner{display:none;margin:0 auto 8px;width:24px;height:24px;border:3px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:spin .8s linear infinite}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;min-height:100vh}
+button,input,select{font:inherit;color:inherit}
+a{color:inherit}
+.app{max-width:1120px;margin:0 auto;padding:0 16px}
+
+/* header */
+.topbar{position:sticky;top:0;z-index:20;background:rgba(11,13,17,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.topbar .app{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;padding-bottom:12px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.logo{flex:none;width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#2b8fb8);display:grid;place-items:center;color:var(--accent-ink);font-weight:800;font-size:13px;letter-spacing:.5px}
+.brand h1{font-size:1.05rem;margin:0;font-weight:700;line-height:1.2}
+.brand p{margin:0;color:var(--muted);font-size:.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.actions{display:flex;gap:8px;flex:none}
+
+/* buttons */
+.btn{background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer;font-size:.85rem;min-height:38px;transition:background .15s,border-color .15s}
+.btn:hover{border-color:#37405a}
+.btn:focus-visible,.tab:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
+.btn.primary:hover{filter:brightness(1.06)}
+.btn.danger{color:var(--bad);border-color:#5a2a2d}
+.btn:disabled{opacity:.55;cursor:default}
+
+/* status line */
+.status{display:flex;align-items:center;gap:10px;padding:10px 0 4px;color:var(--muted);font-size:.82rem;min-height:40px}
+.status .text{flex:1;min-width:0;line-height:1.5}
+.status .text b{color:var(--text);font-weight:600}
+.spinner{display:none;width:18px;height:18px;flex:none;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
 .loading .spinner{display:block}
 @keyframes spin{to{transform:rotate(360deg)}}
+.error{display:none;margin:10px 0 0;background:#2a1719;border:1px solid #5a2a2d;color:var(--bad);border-radius:12px;padding:12px 14px;font-size:.9rem}
+.error.show{display:block}
+
+/* tabs */
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:10px 0 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:7px 14px;cursor:pointer;font-size:.88rem;white-space:nowrap}
+.tab[aria-selected="true"]{background:var(--text);border-color:var(--text);color:#0b0d11;font-weight:600}
+
+/* layout */
+main{padding-bottom:64px}
+.view{display:none}
+.view.active{display:block}
+.grid2{display:grid;gap:var(--gap);grid-template-columns:1fr}
+@media(min-width:860px){.grid2{grid-template-columns:1fr 1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:var(--gap);min-width:0}
+.card-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+h2{font-size:1rem;margin:0;font-weight:650}
+h3{font-size:.86rem;margin:16px 0 8px;color:var(--muted);font-weight:600;text-transform:none}
+.sub{color:var(--muted);font-size:.84rem;margin:0 0 12px;line-height:1.55}
+.meta{color:var(--muted);font-size:.8rem;line-height:1.6}
+
+/* badges */
+.badge{display:inline-block;font-size:.68rem;font-weight:600;border-radius:999px;padding:2px 8px;margin-inline-start:6px;vertical-align:middle;white-space:nowrap;letter-spacing:.2px}
+.badge.fact{background:rgba(79,209,197,.14);color:var(--accent)}
+.badge.calc{background:rgba(122,162,247,.14);color:var(--calc)}
+.badge.est{background:rgba(246,173,85,.14);color:var(--warn)}
+.pill{display:inline-block;font-size:.7rem;background:var(--surface2);border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:2px 8px;margin:2px 4px 2px 0}
+.pill.ok{color:var(--accent);border-color:rgba(79,209,197,.35)}
+.pill.warn{color:var(--warn);border-color:rgba(246,173,85,.35)}
+
+/* KPI tiles */
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:var(--gap)}
+@media(min-width:700px){.kpis{grid-template-columns:repeat(4,1fr)}}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 14px 12px;min-width:0}
+.kpi .l{color:var(--muted);font-size:.76rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi .v{font-size:1.5rem;font-weight:750;font-variant-numeric:tabular-nums;margin-top:4px;letter-spacing:-.3px;word-break:break-word}
+.kpi .v.dash{color:var(--muted)}
+
+/* bars */
+.bar-row{display:grid;grid-template-columns:minmax(80px,120px) 1fr minmax(56px,84px);gap:10px;align-items:center;margin:9px 0;font-size:.85rem}
+.bar-row span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar-track{background:var(--bg);border-radius:6px;height:10px;overflow:hidden}
+.bar{height:100%;background:linear-gradient(90deg,var(--accent),#2b8fb8);border-radius:6px;min-width:3px}
+.bar-val{text-align:end;font-variant-numeric:tabular-nums;font-weight:600}
+
+/* tables */
+.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -4px}
+table{width:100%;border-collapse:collapse;font-size:.85rem;min-width:280px}
+th,td{padding:9px 6px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:.8rem}
+td.n,th.n{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* lists */
+.list{margin:0;padding:0;list-style:none}
+.list li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:.86rem}
+.list li:last-child{border-bottom:0}
+.list li>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.list li b{color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap}
+.list.unavail li{display:block}
+.list.unavail small{display:block;color:var(--muted);font-size:.8rem;margin-top:3px;line-height:1.5}
+
+/* insights */
+.insight{background:var(--surface2);border:1px solid var(--line);border-inline-start:3px solid var(--calc);padding:12px 14px;border-radius:10px;margin:8px 0;font-size:.9rem;line-height:1.6}
+.insight.data{border-inline-start-color:var(--accent)}
+.insight.est{border-inline-start-color:var(--warn)}
+
+/* controls */
+.toolbar{display:grid;gap:8px;margin-bottom:12px}
+@media(min-width:720px){.toolbar{grid-template-columns:2fr 1fr 1fr 1fr}}
+input,select,textarea{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-size:.9rem;width:100%;min-height:40px}
+textarea{min-height:120px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;direction:ltr;text-align:start;resize:vertical}
+.form-grid{display:grid;gap:8px;margin-bottom:8px}
+@media(min-width:620px){.form-grid.three{grid-template-columns:repeat(3,1fr)}.form-grid.two{grid-template-columns:1fr 1fr}}
+.row-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+
+/* model cards */
+.mgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media(min-width:640px){.mgrid{grid-template-columns:repeat(3,1fr)}}
+@media(min-width:980px){.mgrid{grid-template-columns:repeat(4,1fr)}}
+.mcard{background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.mcard img{width:100%;aspect-ratio:1/1;object-fit:cover;background:var(--surface2);display:block}
+.mcard .body{padding:10px 11px 11px;display:flex;flex-direction:column;gap:6px;flex:1}
+.mcard a.t{color:var(--text);text-decoration:none;font-size:.88rem;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.6em}
+.mcard a.t:hover{color:var(--accent)}
+.mcard .st{display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;font-size:.74rem;color:var(--muted)}
+.mcard .st b{color:var(--text);font-variant-numeric:tabular-nums;font-weight:600}
+.mcard .tags{font-size:.72rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mcard .foot{font-size:.72rem;color:var(--muted);border-top:1px solid var(--line);padding-top:6px;margin-top:auto}
+
+/* charts */
 svg.chart{width:100%;height:auto;display:block}
-.legend{font-size:.76rem;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:4px;vertical-align:middle}
-.meta{color:var(--muted);font-size:.78rem;line-height:1.6;margin:4px 0 12px}
+.legend{font-size:.78rem;color:var(--muted);display:flex;gap:12px;flex-wrap:wrap;margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:5px;vertical-align:middle}
+.empty{color:var(--muted);font-size:.88rem;text-align:center;padding:18px 12px;border:1px dashed var(--line);border-radius:12px;line-height:1.6}
+.cols-2{display:grid;gap:var(--gap);grid-template-columns:1fr}
+@media(min-width:760px){.cols-2{grid-template-columns:1fr 1fr}}
+
+.foot-note{color:var(--muted);font-size:.78rem;margin-top:12px;line-height:1.6}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+@media(max-width:520px){
+  .brand p{display:none}
+  .actions .btn{padding:8px 10px}
+  .card{padding:14px}
+}
+@media(prefers-reduced-motion:reduce){.spinner{animation:none}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <h1 id="title"></h1>
-    <button class="btn" id="langBtn" type="button"></button>
-  </header>
-  <p class="sub" id="subtitle"></p>
 
-  <nav class="sections" id="secNav"></nav>
-
-  <div class="error" id="err"></div>
-
-  <div class="card loading" id="topCard" style="padding:12px 16px">
-    <div class="spinner" id="spinner"></div>
-    <button class="btn primary" id="refreshBtn" type="button" style="width:100%;padding:12px"></button>
-    <div class="meta" id="meta"></div>
+<header class="topbar">
+  <div class="app">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">MA</div>
+      <div style="min-width:0">
+        <h1 id="title">MakerWorld Analytics</h1>
+        <p id="subtitle"></p>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn" id="langBtn" type="button"></button>
+      <button class="btn primary" id="refreshBtn" type="button"></button>
+    </div>
   </div>
+</header>
 
-  <section id="sec-overview">
-    <h2 id="hOverview"></h2>
-    <div class="kpis" id="kpis"></div>
-    <div class="card"><h3 id="hCompare"></h3><div id="compare"></div></div>
-    <div class="card"><h3 id="hRecon"></h3><div id="recon"></div></div>
-  </section>
+<div class="app">
+  <div class="status loading" id="topCard">
+    <div class="spinner" id="spinner" aria-hidden="true"></div>
+    <div class="text" id="meta" aria-live="polite"></div>
+  </div>
+  <div class="error" id="err" role="alert"></div>
 
-  <section id="sec-models">
-    <div class="card">
-      <h2 id="hModels"></h2>
-      <div class="controls">
-        <input id="q" type="search" aria-label="Search models" oninput="renderModelGrid()">
-        <select id="fType" aria-label="Model type" onchange="renderModelGrid()"></select>
-        <select id="fFlag" aria-label="Model flag" onchange="renderModelGrid()"></select>
-        <select id="fSort" aria-label="Sort models" onchange="renderModelGrid()"></select>
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Sections"></nav>
+
+  <main>
+    <section id="sec-overview" class="view" aria-label="Overview">
+      <div class="kpis" id="kpis"></div>
+      <div class="grid2">
+        <div class="card"><div class="card-head"><h2 id="hCompare"></h2></div><div id="compare"></div></div>
+        <div class="card"><div class="card-head"><h2 id="hRecon"></h2></div><div id="recon"></div></div>
       </div>
-      <div class="meta" id="modelCount"></div>
-      <div id="modelGrid"></div>
-    </div>
-  </section>
+    </section>
 
-  <section id="sec-analytics">
-    <div class="card"><h2 id="hTop"></h2><div class="grid2" id="topLists"></div></div>
-    <div class="card"><h2 id="hCompareModels"></h2><div id="modelCompare"></div></div>
-    <div class="card"><h2 id="hPatterns"></h2><div id="patterns"></div></div>
-  </section>
-
-  <section id="sec-trends">
-    <div class="card"><h2 id="hGrowth"></h2><div id="growthChart"></div><div id="growthTable"></div></div>
-    <div class="card"><h2 id="hTopChart"></h2><div id="topChart"></div></div>
-  </section>
-
-  <section id="sec-insights">
-    <div class="card"><h2 id="hInsights"></h2><div id="insights"></div></div>
-    <div class="card"><h2 id="hUnavail"></h2><ul class="list unavail" id="unavail"></ul></div>
-  </section>
-
-  <section id="sec-manual">
-    <div class="card">
-      <h2 id="mH"></h2>
-      <div class="sub" id="mIntro"></div>
-      <h3 id="mAddH"></h3>
-      <input type="hidden" id="mId">
-      <div class="controls" style="grid-template-columns:1fr 1fr">
-        <input id="mName"><input id="mCat">
+    <section id="sec-models" class="view" aria-label="Models">
+      <div class="card">
+        <div class="toolbar">
+          <input id="q" type="search" aria-label="Search models" oninput="renderModelGrid()">
+          <select id="fType" aria-label="Model type" onchange="renderModelGrid()"></select>
+          <select id="fFlag" aria-label="Model flag" onchange="renderModelGrid()"></select>
+          <select id="fSort" aria-label="Sort models" onchange="renderModelGrid()"></select>
+        </div>
+        <div class="meta" id="modelCount"></div>
+        <div id="modelGrid" style="margin-top:12px"></div>
       </div>
-      <div class="controls" style="grid-template-columns:1fr">
-        <input id="mTags">
-      </div>
-      <div class="controls" style="grid-template-columns:1fr 1fr 1fr">
-        <input id="mLikes" type="number" min="0"><input id="mDown" type="number" min="0"><input id="mPrints" type="number" min="0">
-      </div>
-      <button class="btn primary" id="mSave" type="button" onclick="mSaveModel()"></button>
-      <button class="btn" id="mClear" type="button" onclick="mClearForm()"></button>
-      <h3 id="mListH"></h3>
-      <div style="overflow-x:auto"><table id="mTable"></table></div>
-    </div>
+    </section>
 
-    <div class="card">
-      <h2 id="tH"></h2>
-      <div class="sub" id="tIntro"></div>
-      <textarea id="trend" style="width:100%;min-height:110px;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px;font-family:monospace;font-size:.8rem;direction:ltr;text-align:start"></textarea>
-      <input id="prefs" style="margin-top:8px">
-      <button class="btn primary" id="tBtn" type="button" onclick="mSaveTrend()" style="margin-top:8px"></button>
-      <div id="ideas" style="margin-top:10px"></div>
-    </div>
+    <section id="sec-analytics" class="view" aria-label="Analytics">
+      <div class="card"><div class="card-head"><h2 id="hTop"></h2></div><div class="cols-2" id="topLists"></div></div>
+      <div class="card"><div class="card-head"><h2 id="hCompareModels"></h2></div><div id="modelCompare"></div></div>
+      <div class="card"><div class="card-head"><h2 id="hPatterns"></h2></div><div id="patterns"></div></div>
+    </section>
 
-    <div class="card">
-      <h2 id="eH"></h2>
-      <div class="row" style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn" id="eCsv" type="button" onclick="mExportCSV()"></button>
-        <button class="btn" id="eJson" type="button" onclick="mExportJSON()"></button>
+    <section id="sec-trends" class="view" aria-label="Trends">
+      <div class="card"><div class="card-head"><h2 id="hGrowth"></h2></div><div id="growthChart"></div><div id="growthTable"></div></div>
+      <div class="card"><div class="card-head"><h2 id="hTopChart"></h2></div><div id="topChart"></div></div>
+    </section>
+
+    <section id="sec-insights" class="view" aria-label="Insights">
+      <div class="card"><div class="card-head"><h2 id="hInsights"></h2></div><div id="insights"></div></div>
+      <div class="card"><div class="card-head"><h2 id="hUnavail"></h2></div><ul class="list unavail" id="unavail"></ul></div>
+    </section>
+
+    <section id="sec-manual" class="view" aria-label="Manual and backup">
+      <div class="card">
+        <div class="card-head"><h2 id="mH"></h2></div>
+        <p class="sub" id="mIntro"></p>
+        <h3 id="mAddH"></h3>
+        <input type="hidden" id="mId">
+        <div class="form-grid two"><input id="mName"><input id="mCat"></div>
+        <div class="form-grid"><input id="mTags"></div>
+        <div class="form-grid three"><input id="mLikes" type="number" min="0" inputmode="numeric"><input id="mDown" type="number" min="0" inputmode="numeric"><input id="mPrints" type="number" min="0" inputmode="numeric"></div>
+        <div class="row-actions">
+          <button class="btn primary" id="mSave" type="button" onclick="mSaveModel()"></button>
+          <button class="btn" id="mClear" type="button" onclick="mClearForm()"></button>
+        </div>
+        <h3 id="mListH"></h3>
+        <div class="table-wrap"><table id="mTable"></table></div>
       </div>
-      <h3 id="iH"></h3>
-      <input type="file" accept=".csv,.json" onchange="mImport(this)" style="margin-top:6px">
-      <div class="meta" id="iNote"></div>
-      <h3 id="rH"></h3>
-      <button class="btn" id="rBtn" type="button" onclick="mReset()" style="border-color:var(--bad);color:var(--bad)"></button>
-    </div>
-  </section>
+
+      <div class="card">
+        <div class="card-head"><h2 id="tH"></h2></div>
+        <p class="sub" id="tIntro"></p>
+        <label class="sr-only" for="trend">trend</label>
+        <textarea id="trend"></textarea>
+        <div class="form-grid" style="margin-top:8px"><input id="prefs" aria-label="Preferences"></div>
+        <div class="row-actions"><button class="btn primary" id="tBtn" type="button" onclick="mSaveTrend()"></button></div>
+        <div id="ideas" style="margin-top:8px"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2 id="eH"></h2></div>
+        <div class="row-actions" style="margin-top:0">
+          <button class="btn" id="eCsv" type="button" onclick="mExportCSV()"></button>
+          <button class="btn" id="eJson" type="button" onclick="mExportJSON()"></button>
+        </div>
+        <h3 id="iH"></h3>
+        <input type="file" accept=".csv,.json" onchange="mImport(this)" aria-label="Import file">
+        <div class="foot-note" id="iNote"></div>
+        <h3 id="rH"></h3>
+        <button class="btn danger" id="rBtn" type="button" onclick="mReset()"></button>
+      </div>
+    </section>
+  </main>
 </div>
 
 <script>
@@ -182,83 +270,97 @@ svg.chart{width:100%;height:auto;display:block}
 const WORKER_URL = 'https://makerworld-likes.yanai-lez.workers.dev';
 const SNAP_KEY = 'mw_analytics_snapshots_v2';
 const MAX_SNAPS = 400;
+const VIEWS = ['overview', 'models', 'analytics', 'trends', 'insights', 'manual'];
 
 const T = {
   he: {
-    title:'MakerWorld Analytics', sub:'נתונים מ-API.SH, בלי עיגול. "מאומת" = שדה מה-API. "מחושב" = חישוב שלי על הנתונים. "הערכה" = השערה שאינה מוכחת.',
-    lang:'English', refresh:'רענן נתונים', busy:'טוען נתונים…', never:'טרם נטען', updated:'עודכן: ',
-    refreshNote:'רענון טוען את הפרופיל ואת כל עמודי המודלים. כל עמוד של 20 מודלים עולה קרדיט אחד ב-API.SH.',
-    cached:'מוצג מזיכרון זמני (עד 10-30 דקות).', credits:'קרדיטים בקריאה האחרונה: ',
-    navOverview:'סקירה', navModels:'מודלים', navAnalytics:'ניתוח', navTrends:'מגמות', navInsights:'תובנות', navManual:'ידני וגיבוי',
-    hOverview:'סטטיסטיקות פרופיל', hCompare:'השוואת מדדים', hModels:'כל המודלים שלי',
-    hTop:'המובילים', hCompareModels:'השוואת שני מודלים', hPatterns:'דפוסים בין המודלים שלך',
-    hGrowth:'צמיחה לפי צילומים שמורים', hTopChart:'10 המודלים המובילים בהורדות', hInsights:'תובנות והמלצות', hUnavail:'מה לא זמין כרגע',
-    kpi:{ followers:'עוקבים', following:'עוקב אחרי', likes:'לייקים שהתקבלו', downloads:'הורדות שהתקבלו',
-      boosts:'Boosts שהתקבלו', collections:'אוספים שהתקבלו', level:'רמה', models:'מודלים (סה"כ)' },
+    title:'MakerWorld Analytics', sub:'נתונים מ-API.SH, ללא עיגול', lang:'English',
+    refresh:'רענן נתונים', busy:'טוען…', never:'טרם נטען', updated:'עודכן ',
+    cached:'מוצג מזיכרון זמני (עד 10–30 דקות).', credits:'קרדיטים בקריאה האחרונה: ',
+    refreshNote:'רענון טוען את הפרופיל וכל עמודי המודלים. כל 20 מודלים בכל סוג = קרדיט אחד.',
+    views:{ overview:'סקירה', models:'מודלים', analytics:'ניתוח', trends:'מגמות', insights:'תובנות', manual:'ידני וגיבוי' },
+    hCompare:'השוואת מדדים', hRecon:'התאמה: פרופיל מול מודלים', hModels:'כל המודלים',
+    hTop:'מובילים', hCompareModels:'השוואת שני מודלים', hPatterns:'דפוסים בין המודלים',
+    hGrowth:'צמיחה לפי צילומים שמורים', hTopChart:'10 המודלים המובילים בהורדות',
+    hInsights:'תובנות והמלצות', hUnavail:'מה לא זמין כרגע',
+    kpi:{ followers:'עוקבים', following:'עוקב אחרי', likes:'לייקים', downloads:'הורדות', boosts:'Boosts', collections:'אוספים', level:'רמה', models:'מודלים' },
     cmp:{ followers:'עוקבים', likes_received:'לייקים', downloads_received:'הורדות', boosts_received:'Boosts', collections_received:'אוספים' },
     fType:{ all:'כל הסוגים', '3d':'תלת-מימד', '2d':'לייזר / חיתוך' },
     fFlag:{ all:'כל המודלים', exclusive:'בלעדיים', featured:'מודגשים', official:'רשמיים', printable:'ניתנים להדפסה', contest:'בתחרות' },
-    fSort:{ created_at:'תאריך פרסום (חדש ראשון)', likes:'לייקים', downloads:'הורדות', prints:'הדפסות', boosts:'Boosts', collections:'אוספים', comments:'תגובות', title:'שם' },
+    fSort:{ created_at:'תאריך פרסום (חדש קודם)', likes:'לייקים', downloads:'הורדות', prints:'הדפסות', boosts:'Boosts', collections:'אוספים', comments:'תגובות', title:'שם' },
     m:{ likes:'לייקים', downloads:'הורדות', prints:'הדפסות', boosts:'Boosts', collections:'אוספים', comments:'תגובות', created:'פורסם', dpl:'הורדות/לייק', ppd:'הדפסות/הורדה' },
-    showing:(a,b)=>`מציג ${a} מתוך ${b} מודלים`, noModels:'אין מודלים שתואמים לסינון.',
+    showing:(a,b)=>`מציג ${a} מתוך ${b}`, noModels:'אין מודלים שתואמים לסינון.',
     pick:'בחר מודל', topMetric:{ downloads:'הורדות', likes:'לייקים', prints:'הדפסות', boosts:'Boosts' },
-    tagStats:'לפי תגית (מודלים עם לפחות 2)', typeStats:'לפי סוג', flagStats:'לפי סימון',
-    avgDl:'ממוצע הורדות', avgLk:'ממוצע לייקים', count:'מודלים', outliers:'חריגים (חישוב מהחציון)',
-    strong:'הורדות מעל פי 2 מהחציון', weak:'הורדות מתחת לחצי מהחציון', none:'אין מודלים בקטגוריה הזו.',
-    noSnap:'עדיין אין מספיק צילומים. כל רענון מוסיף צילום בדפדפן הזה. מגמות יופיעו אחרי לפחות 2 רענונים.',
-    snapNote:'הצילומים נשמרים בדפדפן הזה בלבד, ולא מסונכרנים בין מכשירים.',
-    growthCols:['מדד','עכשיו','לפני יום','לפני שבוע','לפני חודש'],
-    chartLegend:['לייקים','הורדות','עוקבים'],
+    tagStats:'לפי תגית (לפחות 2 מודלים)', typeStats:'לפי סוג', flagStats:'לפי סימון', licStats:'לפי רישיון',
+    group:'קבוצה', count:'מודלים', avgDl:'ממוצע הורדות', avgLk:'ממוצע לייקים', outliers:'חריגים (לפי החציון)',
+    strong:'הורדות מעל פי 2 מהחציון', weak:'הורדות מתחת לחצי מהחציון', none:'אין מודלים בקבוצה הזו.',
+    noSnap:'עדיין אין מספיק צילומים. כל רענון שומר צילום בדפדפן הזה. מגמות יופיעו אחרי לפחות 2 רענונים.',
+    snapNote:'הצילומים נשמרים בדפדפן הזה בלבד ולא מסונכרנים בין מכשירים.',
+    growthCols:['מדד','עכשיו','לפני יום','לפני שבוע','לפני חודש'], chartLegend:['לייקים','הורדות','עוקבים'],
+    gapNote:'פער = פרופיל פחות סכום המודלים הרשומים. ה-API לא מסביר את הפער, ולכן לא מוצגת לו סיבה.',
+    metricH:'מדד', profileH:'פרופיל', sumH:'סכום מודלים', gapH:'פער',
     unavail:[
       ['תצוגות (views)', 'לא מופיע בשדות המאומתים של ה-API.'],
-      ['נקודות, פרסים ודירוג יוצר', 'לא מופיעים בתיעוד של ה-API שנבדק.'],
+      ['נקודות, פרסים ודירוג יוצר', 'לא מופיעים בתיעוד ה-API שנבדק.'],
       ['הדפסות ברמת הפרופיל', 'אין שדה prints בפרופיל. הדפסות זמינות לכל מודל בנפרד.'],
       ['מגמות לפני תחילת המעקב', 'לא קיימות. צילומים נשמרים רק מהרגע שבו התחלת לרענן בדפדפן הזה.'],
-      ['מעקב אוטומטי יומי', 'כבוי. ייפתח רק אחרי שתאשר את מכסת הקרדיטים החודשית.'],
-      ['פרטי מודל מלאים (תיאור, קבצים)', 'לא נטענים כאן. אפשר להוסיף נתיב /model בהמשך.']
+      ['מעקב אוטומטי יומי', 'כבוי. ייפתח רק אחרי אישור מכסת הקרדיטים החודשית.'],
+      ['פרטי מודל מלאים (תיאור, קבצים)', 'לא נטענים כאן. אפשר להוסיף בהמשך דרך נתיב /model.']
     ],
     errs:{ config:'חסר מפתח API בשרת.', auth:'השירות דחה את המפתח.', rate_limited:'הגעת למגבלת הקריאות. נסה מאוחר יותר.',
       field_missing:'שדה נדרש לא נמצא בתשובה.', bad_json:'התשובה מהשירות אינה תקינה.', incomplete:'לא הצלחתי לטעון את כל המודלים, לכן לא מוצגת רשימה חלקית. נסה שוב.',
       upstream_unreachable:'לא הצלחתי להגיע לשירות.', upstream_error:'השירות החזיר שגיאה.', default:'משהו השתבש. נסה שוב.' },
     ins:{
-      dpl:(r)=>`יש ${r} הורדות לכל לייק (מחושב מהפרופיל).`,
-      bpd:(r)=>`יש ${r} Boosts לכל 100 הורדות (מחושב מהפרופיל).`,
+      dpl:(r)=>`${r} הורדות לכל לייק (מחושב מהפרופיל).`,
+      bpd:(r)=>`${r} Boosts לכל 100 הורדות (מחושב מהפרופיל).`,
       tagBest:(t,a,g)=>`התגית "${t}" מופיעה ב-${a} מודלים שלך, וממוצע ההורדות שלהם הוא ${g} (מחושב).`,
       typeBest:(t,a)=>`מודלים מסוג "${t}" מקבלים בממוצע ${a} הורדות (מחושב).`,
-      flagExcl:(e,n,g)=>`מודלים בלעדיים: ${e} מודלים, ממוצע ${g} הורדות, לעומת ${n} מודלים רגילים (מחושב).`,
+      flagExcl:(e,n,g)=>`מודלים בלעדיים: ${e}, ממוצע ${g} הורדות, לעומת ${n} מודלים רגילים (מחושב).`,
       topShare:(n,t)=>`${n} מתוך ${t} המודלים שלך אחראים לחצי מההורדות (מחושב).`,
       estTag:(t)=>`הערכה: נסה מודל נוסף עם התגית "${t}". היא מציגה ביצועים טובים, אבל יש לך מעט מודלים איתה.`,
-      estType:(t)=>`הערכה: מודלים מסוג "${t}" נראים חזקים אצלך. זו עדיין עדות קטנה, לא מסקנה.`,
-      noModelsIns:'אין מספיק מודלים כדי להסיק דפוסים.',
-      basis:'כל תובנה מבוססת על הנתונים שה-API החזיר. תוויות "הערכה" הן השערות ואינן מובטחות.'
+      estType:(t)=>`הערכה: מודלים מסוג "${t}" נראים חזקים אצלך. זו עדיין דגימה קטנה, לא מסקנה.`,
+      noModelsIns:'אין מספיק מודלים כדי לזהות דפוסים.',
+      basis:'כל תובנה מבוססת על הנתונים שה-API החזיר. תוויות "הערכה" הן השערות ואינן מובטחות.',
+      gap:(D,S)=>`ההורדות בפרופיל (${D}) גבוהות ב-${S} מסכום המודלים הרשומים. ה-API לא מסביר את הפער.`,
+      prints:(r)=>`הדפסות מתוך הורדות במודלים הרשומים: ${r}%.`
     },
-    sel:{ a:'מודל א׳', b:'מודל ב׳', none:'—' }
+    manual:{ h:'נתונים ידניים, רעיונות וגיבוי', intro:'מודלים שתוסיף ידנית נשמרים בדפדפן הזה בלבד. הם לא נשלפים מ-MakerWorld ולא נכנסים לחישובי ה-API.',
+      addH:'מודל ידני חדש / עריכה', name:'שם המודל', cat:'קטגוריה', tags:'תגיות, מופרדות ברווח', likes:'לייקים', down:'הורדות', prints:'הדפסות',
+      save:'שמור', clear:'נקה', listH:'מודלים ידניים', edit:'ערוך', del:'מחק', none:'אין מודלים ידניים',
+      tH:'רעיונות מתוך רשימה שתדביק', tIntro:'שורה לכל מודל: שם,קטגוריה,תגיות. העתק מדפי Trending ב-MakerWorld. הכלי מציג תגיות פופולריות ברשימה שאין לך בהן מודלים.',
+      prefsPh:'מילות העדפה, מופרדות בפסיקים (למשל: fidget, flexi)', analyze:'נתח', ideasNone:'הדבק רשימה כדי לקבל רעיונות.',
+      ideaTags:'תגיות פופולריות ברשימה שאין לך בהן מודלים (מחושב)', ideaMatch:'פריטים מהרשימה שמתאימים להעדפות שלך (מחושב)', ideaNone2:'אין התאמות להעדפות בתוך הרשימה.',
+      eH:'ייצוא וגיבוי', eCsv:'ייצוא CSV (מודלי ה-API + ידניים)', eJson:'גיבוי JSON (ידניים + רשימה + העדפות)',
+      iH:'ייבוא', iNote:'JSON מחליף את הנתונים הידניים. CSV מוסיף מודלים ידניים (שם,קטגוריה,תגיות,לייקים,הורדות,הדפסות).',
+      rH:'איפוס נתונים ידניים', rBtn:'מחק את כל הנתונים הידניים', confirmDel:'למחוק את המודל?', confirmReset:'למחוק את כל הנתונים הידניים? לא ניתן לשחזר.',
+      needName:'צריך שם למודל', ok:'הייבוא הסתיים', calc:'מחושב', sel:{ a:'מודל א׳', b:'מודל ב׳' } }
   },
   en: {
-    title:'MakerWorld Analytics', sub:'Data from API.SH, unrounded. "Verified" = API field. "Calculated" = my math on that data. "Estimate" = a guess, not proven.',
-    lang:'עברית', refresh:'Refresh data', busy:'Loading data…', never:'Not loaded yet', updated:'Updated: ',
-    refreshNote:'Refresh loads the profile and every page of models. Each page of 20 models costs 1 API.SH credit.',
+    title:'MakerWorld Analytics', sub:'Data from API.SH, unrounded', lang:'עברית',
+    refresh:'Refresh data', busy:'Loading…', never:'Not loaded yet', updated:'Updated ',
     cached:'Showing cached data (10–30 min old).', credits:'Credits used on last refresh: ',
-    navOverview:'Overview', navModels:'Models', navAnalytics:'Analytics', navTrends:'Trends', navInsights:'Insights', navManual:'Manual & backup',
-    hOverview:'Profile statistics', hCompare:'Metric comparison', hModels:'All my models',
-    hTop:'Top models', hCompareModels:'Compare two models', hPatterns:'Patterns across your models',
-    hGrowth:'Growth from saved snapshots', hTopChart:'Top 10 models by downloads', hInsights:'Insights and recommendations', hUnavail:'Not available right now',
-    kpi:{ followers:'Followers', following:'Following', likes:'Likes received', downloads:'Downloads received',
-      boosts:'Boosts received', collections:'Collections received', level:'Level', models:'Models (total)' },
+    refreshNote:'Refresh loads the profile and every page of models. Each 20 models per type = 1 credit.',
+    views:{ overview:'Overview', models:'Models', analytics:'Analytics', trends:'Trends', insights:'Insights', manual:'Manual & backup' },
+    hCompare:'Metric comparison', hRecon:'Reconciliation: profile vs models', hModels:'All models',
+    hTop:'Top models', hCompareModels:'Compare two models', hPatterns:'Patterns across models',
+    hGrowth:'Growth from saved snapshots', hTopChart:'Top 10 models by downloads',
+    hInsights:'Insights and recommendations', hUnavail:'Not available right now',
+    kpi:{ followers:'Followers', following:'Following', likes:'Likes', downloads:'Downloads', boosts:'Boosts', collections:'Collections', level:'Level', models:'Models' },
     cmp:{ followers:'Followers', likes_received:'Likes', downloads_received:'Downloads', boosts_received:'Boosts', collections_received:'Collections' },
     fType:{ all:'All types', '3d':'3D', '2d':'Laser / cutting' },
     fFlag:{ all:'All models', exclusive:'Exclusive', featured:'Featured', official:'Official', printable:'Printable', contest:'In contest' },
     fSort:{ created_at:'Published (newest)', likes:'Likes', downloads:'Downloads', prints:'Prints', boosts:'Boosts', collections:'Collections', comments:'Comments', title:'Title' },
     m:{ likes:'Likes', downloads:'Downloads', prints:'Prints', boosts:'Boosts', collections:'Collections', comments:'Comments', created:'Published', dpl:'Downloads/like', ppd:'Prints/download' },
-    showing:(a,b)=>`Showing ${a} of ${b} models`, noModels:'No models match the filters.',
+    showing:(a,b)=>`Showing ${a} of ${b}`, noModels:'No models match the filters.',
     pick:'Pick a model', topMetric:{ downloads:'Downloads', likes:'Likes', prints:'Prints', boosts:'Boosts' },
-    tagStats:'By tag (tags on at least 2 models)', typeStats:'By type', flagStats:'By flag',
-    avgDl:'Avg downloads', avgLk:'Avg likes', count:'Models', outliers:'Outliers (vs median)',
+    tagStats:'By tag (at least 2 models)', typeStats:'By type', flagStats:'By flag', licStats:'By license',
+    group:'Group', count:'Models', avgDl:'Avg downloads', avgLk:'Avg likes', outliers:'Outliers (vs median)',
     strong:'Downloads above 2× median', weak:'Downloads below half the median', none:'No models in this group.',
     noSnap:'Not enough snapshots yet. Each refresh saves one in this browser. Trends appear after at least 2 refreshes.',
     snapNote:'Snapshots are stored in this browser only and do not sync between devices.',
-    growthCols:['Metric','Now','1 day ago','1 week ago','1 month ago'],
-    chartLegend:['Likes','Downloads','Followers'],
+    growthCols:['Metric','Now','1 day ago','1 week ago','1 month ago'], chartLegend:['Likes','Downloads','Followers'],
+    gapNote:'Gap = profile minus the sum of listed models. The API docs do not explain the gap, so no cause is shown.',
+    metricH:'Metric', profileH:'Profile', sumH:'Sum of models', gapH:'Gap',
     unavail:[
       ['Views', 'Not in the verified API fields.'],
       ['Points, rewards and creator score', 'Not in the API documentation I checked.'],
@@ -280,15 +382,28 @@ const T = {
       estTag:(t)=>`Estimate: try another model with the tag "${t}". It performs well for you, but you have few of them.`,
       estType:(t)=>`Estimate: "${t}" models look strong for you. This is a small sample, not a conclusion.`,
       noModelsIns:'Not enough models to find patterns yet.',
-      basis:'Every insight is based on data the API returned. "Estimate" labels are hypotheses and not guaranteed.'
+      basis:'Every insight is based on data the API returned. "Estimate" labels are hypotheses and not guaranteed.',
+      gap:(D,S)=>`Profile downloads (${D}) are ${S} higher than the sum of listed models. The API docs do not explain the gap.`,
+      prints:(r)=>`Prints per download across listed models: ${r}%.`
     },
-    sel:{ a:'Model A', b:'Model B', none:'—' }
+    manual:{ h:'Manual data, trend ideas and backup', intro:'Models you add by hand are stored in this browser only. They are not fetched from MakerWorld and are not part of the API calculations.',
+      addH:'New or edited manual model', name:'Model name', cat:'Category', tags:'Tags, separated by spaces', likes:'Likes', down:'Downloads', prints:'Prints',
+      save:'Save', clear:'Clear', listH:'Manual models', edit:'Edit', del:'Delete', none:'No manual models',
+      tH:'Ideas from a list you paste', tIntro:'One model per line: name,category,tags. Copy from MakerWorld Trending pages. The tool shows popular tags in the list that you have no models with.',
+      prefsPh:'Preference words, comma-separated (e.g. fidget, flexi)', analyze:'Analyze', ideasNone:'Paste a list to get ideas.',
+      ideaTags:'Popular tags in the list that you have no models with (calculated)', ideaMatch:'Items in the list that match your preferences (calculated)', ideaNone2:'No preference matches in the list.',
+      eH:'Export and backup', eCsv:'Export CSV (API models + manual)', eJson:'Backup JSON (manual + list + preferences)',
+      iH:'Import', iNote:'JSON replaces the manual data. CSV adds manual models (name,category,tags,likes,downloads,prints).',
+      rH:'Reset manual data', rBtn:'Delete all manual data', confirmDel:'Delete this model?', confirmReset:'Delete all manual data? This cannot be undone.',
+      needName:'A model name is required', ok:'Import finished', calc:'Calculated', sel:{ a:'Model A', b:'Model B' } }
   }
 };
 
 let lang = localStorage.getItem('mw_analytics_lang') || 'he';
 let profile = null;
 let models = null;
+let lastCredits = 0;
+let view = 'overview';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const loc = () => lang === 'he' ? 'he-IL' : 'en-US';
@@ -299,6 +414,14 @@ const avg = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : nu
 const median = arr => { if (!arr.length) return null; const s = [...arr].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const ratio = (a, b, d = 2) => (b > 0 ? (a / b).toFixed(d) : null);
+const bi = (he, en) => lang === 'he' ? he : en;
+const badge = kind => {
+  const label = kind === 'fact' ? bi('מאומת', 'Verified') : kind === 'calc' ? mt().calc : bi('הערכה', 'Estimate');
+  return `<span class="badge ${kind === 'est' ? 'est' : kind}">${esc(label)}</span>`;
+};
+const calcBadge = () => badge('calc');
+const mt = () => T[lang].manual;
+const tt = () => T[lang];
 
 /* ---------- snapshots (this browser only) ---------- */
 function loadSnaps(){ try { return JSON.parse(localStorage.getItem(SNAP_KEY) || '[]'); } catch { return []; } }
@@ -307,8 +430,7 @@ function saveSnap(p, m){
     const snaps = loadSnaps();
     const last = snaps[snaps.length - 1];
     const at = Date.now();
-    // at most one snapshot per 10 minutes, to avoid clutter from repeated clicks
-    if (last && at - last.t < 10 * 60 * 1000) return;
+    if (last && at - last.t < 10 * 60 * 1000) return; // at most one per 10 min
     snaps.push({ t: at, followers: p.followers, following: p.following, likes: p.likes_received,
       downloads: p.downloads_received, boosts: p.boosts_received, collections: p.collections_received,
       models: m ? m.total : null });
@@ -322,70 +444,73 @@ function snapAgo(snaps, days){
   return best;
 }
 
-/* ---------- static text ---------- */
+/* ---------- static text, navigation ---------- */
+const setText = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+function setView(name){
+  if (!VIEWS.includes(name)) name = 'overview';
+  view = name;
+  document.querySelectorAll('.view').forEach(s => s.classList.toggle('active', s.id === 'sec-' + name));
+  document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.view === name)));
+  if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+}
+function buildTabs(){
+  const t = tt();
+  $('tabs').innerHTML = VIEWS.map(v =>
+    `<button class="tab" role="tab" type="button" data-view="${v}" aria-selected="false">${esc(t.views[v])}</button>`).join('');
+  $('tabs').querySelectorAll('.tab').forEach(b => b.onclick = () => setView(b.dataset.view));
+}
+
 function applyStatic(){
-  const t = T[lang];
+  const t = tt();
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === 'he' ? 'rtl' : 'ltr';
   document.title = t.title;
-  $('title').textContent = t.title;
-  $('subtitle').textContent = t.sub;
-  $('langBtn').textContent = t.lang;
-  $('refreshBtn').textContent = t.refresh;
-  $('secNav').innerHTML = [['sec-overview',t.navOverview],['sec-models',t.navModels],['sec-analytics',t.navAnalytics],['sec-trends',t.navTrends],['sec-insights',t.navInsights],['sec-manual',t.navManual]]
-    .map(([id, l]) => `<a href="#${id}">${esc(l)}</a>`).join('');
-  $('hOverview').textContent = t.hOverview; $('hCompare').textContent = t.hCompare;
-  $('hRecon').textContent = bi('התאמה: פרופיל מול מודלים', 'Reconciliation: profile vs models');
-  $('hModels').textContent = t.hModels; $('hTop').textContent = t.hTop;
-  $('hCompareModels').textContent = t.hCompareModels; $('hPatterns').textContent = t.hPatterns;
-  $('hGrowth').textContent = t.hGrowth; $('hTopChart').textContent = t.hTopChart;
-  $('hInsights').textContent = t.hInsights; $('hUnavail').textContent = t.hUnavail;
-  $('q').placeholder = lang === 'he' ? 'חיפוש לפי שם, תגית או יוצר' : 'Search by title, tag or creator';
-  const opts = (obj) => Object.entries(obj).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('');
-  // rebuild option labels for the current language but keep the user's selection
+  setText('title', t.title);
+  setText('subtitle', t.sub);
+  setText('langBtn', t.lang);
+  setText('refreshBtn', t.refresh);
+  buildTabs(); setView(view);
+  setText('hCompare', t.hCompare); setText('hRecon', t.hRecon);
+  setText('hTop', t.hTop); setText('hCompareModels', t.hCompareModels); setText('hPatterns', t.hPatterns);
+  setText('hGrowth', t.hGrowth); setText('hTopChart', t.hTopChart);
+  setText('hInsights', t.hInsights); setText('hUnavail', t.hUnavail);
+  $('q').placeholder = bi('חיפוש לפי שם, תגית או יוצר', 'Search by title, tag or creator');
+  const opts = obj => Object.entries(obj).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('');
   const keep = (id, obj) => { const el = $(id), v = el.value; el.innerHTML = opts(obj); if (v) el.value = v; };
-  keep('fType', t.fType);
-  keep('fFlag', t.fFlag);
-  keep('fSort', t.fSort);
+  keep('fType', t.fType); keep('fFlag', t.fFlag); keep('fSort', t.fSort);
   $('unavail').innerHTML = t.unavail.map(([h, d]) => `<li><div><b>${esc(h)}</b><small>${esc(d)}</small></div></li>`).join('');
+  const m = mt();
+  setText('mH', m.h); setText('mIntro', m.intro); setText('mAddH', m.addH); setText('mSave', m.save); setText('mClear', m.clear);
+  setText('mListH', m.listH); setText('tH', m.tH); setText('tIntro', m.tIntro); setText('tBtn', m.analyze);
+  setText('eH', m.eH); setText('eCsv', m.eCsv); setText('eJson', m.eJson); setText('iH', m.iH); setText('iNote', m.iNote);
+  setText('rH', m.rH); setText('rBtn', m.rBtn);
+  const lbl = { mName: m.name, mCat: m.cat, mTags: m.tags, mLikes: m.likes, mDown: m.down, mPrints: m.prints };
+  for (const [id, v] of Object.entries(lbl)) $(id).placeholder = v;
+  $('prefs').placeholder = m.prefsPh;
 }
 
-function bi(he, en){ return lang === 'he' ? he : en; }
-function renderRecon(){
-  const el = $('recon');
-  if (!profile || !models) { el.innerHTML = `<div class="empty">${esc(bi('אין נתונים עדיין.', 'No data yet.'))}</div>`; return; }
-  const M = models.models;
-  const sum = k => M.reduce((a, x) => a + num(x[k]), 0);
-  const rows = [['likes', 'likes_received'], ['downloads', 'downloads_received'], ['boosts', 'boosts_received'], ['collections', 'collections_received']];
-  el.innerHTML = `<table><tr><th>${esc(bi('מדד', 'Metric'))}</th><th class="n">${esc(bi('פרופיל', 'Profile'))}</th><th class="n">${esc(bi('סכום מודלים', 'Sum of models'))}</th><th class="n">${esc(bi('פער', 'Gap'))}</th></tr>` +
-    rows.map(([mk, pk]) => { const pv = num(profile[pk]), sv = sum(mk); return `<tr><td>${esc(T[lang].m[mk] || mk)}</td><td class="n">${fmt(pv)}</td><td class="n">${fmt(sv)}</td><td class="n">${fmt(pv - sv)}</td></tr>`; }).join('') +
-    `</table><div class="meta">${esc(bi('פער = פרופיל פחות סכום המודלים הרשומים. ה-API לא מסביר את הפער, ולכן לא מוצגת לו סיבה.', 'Gap = profile minus the sum of listed models. The API docs do not explain the gap, so no cause is shown.'))} ${calcBadge()}</div>`;
-}
-function calcBadge(){ return "<span class=\"badge calc\">" + (lang === "he" ? "מחושב" : "Calculated") + "</span>"; }
 function showError(code, detail){
-  const t = T[lang];
+  const t = tt();
   $('err').textContent = (t.errs[code] || t.errs.default) + (detail ? ' (' + detail + ')' : '');
   $('err').classList.add('show');
 }
 
 /* ---------- overview ---------- */
 function renderOverview(){
-  const t = T[lang];
-  if (!profile) { $('kpis').innerHTML = `<div class="empty" style="grid-column:1/-1">${esc(lang==='he'?'אין נתונים עדיין. לחץ "רענן נתונים".':'No data yet. Press "Refresh data".')}</div>`; $('compare').innerHTML=''; return; }
-  const p = profile;
-  const k = t.kpi;
+  const t = tt();
+  if (!profile) {
+    $('kpis').innerHTML = `<div class="empty" style="grid-column:1/-1">${esc(bi('אין נתונים עדיין. לחץ על רענון נתונים.', 'No data yet. Press Refresh data.'))}</div>`;
+    $('compare').innerHTML = ''; $('recon').innerHTML = ''; return;
+  }
+  const p = profile, k = t.kpi;
   const cards = [
-    [k.followers, p.followers, 'badge fact', 'מאומת'],
-    [k.following, p.following, 'badge fact', 'מאומת'],
-    [k.likes, p.likes_received, 'badge fact', 'מאומת'],
-    [k.downloads, p.downloads_received, 'badge fact', 'מאומת'],
-    [k.boosts, p.boosts_received, 'badge fact', 'מאומת'],
-    [k.collections, p.collections_received, 'badge fact', 'מאומת'],
-    [k.level, p.level, 'badge fact', 'מאומת'],
-    [k.models, models ? models.total : null, 'badge fact', 'מאומת'],
+    [k.followers, p.followers], [k.following, p.following], [k.likes, p.likes_received], [k.downloads, p.downloads_received],
+    [k.boosts, p.boosts_received], [k.collections, p.collections_received], [k.level, p.level], [k.models, models ? models.total : null]
   ];
-  $('kpis').innerHTML = cards.map(([l, v]) =>
-    `<div class="kpi"><div class="l">${esc(l)}</div><div class="v">${fmt(v)}</div></div>`).join('');
+  $('kpis').innerHTML = cards.map(([l, v]) => {
+    const dash = typeof v !== 'number';
+    return `<div class="kpi"><div class="l">${esc(l)}</div><div class="v${dash ? ' dash' : ''}">${fmt(v)}</div></div>`;
+  }).join('');
 
   const keys = ['followers','likes_received','downloads_received','boosts_received','collections_received'];
   const max = Math.max(1, ...keys.map(x => num(p[x])));
@@ -393,15 +518,23 @@ function renderOverview(){
     const v = num(p[x]);
     return `<div class="bar-row"><span>${esc(t.cmp[x])}</span><div class="bar-track"><div class="bar" style="width:${(v / max * 100).toFixed(1)}%"></div></div><span class="bar-val">${fmt(p[x])}</span></div>`;
   }).join('');
+
+  if (!models) { $('recon').innerHTML = `<div class="empty">${esc(bi('אין רשימת מודלים עדיין.', 'No model list yet.'))}</div>`; return; }
+  const M = models.models;
+  const sum = key => M.reduce((a, x) => a + num(x[key]), 0);
+  const rows = [['likes', 'likes_received'], ['downloads', 'downloads_received'], ['boosts', 'boosts_received'], ['collections', 'collections_received']];
+  $('recon').innerHTML = `<div class="table-wrap"><table><tr><th>${esc(t.metricH)}</th><th class="n">${esc(t.profileH)}</th><th class="n">${esc(t.sumH)}</th><th class="n">${esc(t.gapH)}</th></tr>` +
+    rows.map(([mk, pk]) => { const pv = num(p[pk]), sv = sum(mk); return `<tr><td>${esc(t.m[mk])}</td><td class="n">${fmt(pv)}</td><td class="n">${fmt(sv)}</td><td class="n">${fmt(pv - sv)}</td></tr>`; }).join('') +
+    `</table></div><div class="foot-note">${esc(t.gapNote)} ${calcBadge()}</div>`;
 }
 
 /* ---------- models grid ---------- */
 function renderModelGrid(){
-  const t = T[lang];
-  if (!models) { $('modelGrid').innerHTML = `<div class="empty">${esc(lang==='he'?'אין רשימת מודלים עדיין. לחץ "רענן נתונים".':'No model list yet. Press "Refresh data".')}</div>`; $('modelCount').textContent=''; return; }
+  const t = tt();
+  if (!models) { $('modelGrid').innerHTML = `<div class="empty">${esc(bi('אין רשימת מודלים עדיין. לחץ על רענון נתונים.', 'No model list yet. Press Refresh data.'))}</div>`; $('modelCount').textContent = ''; return; }
   const q = $('q').value.trim().toLowerCase();
   const type = $('fType').value, flag = $('fFlag').value, sort = $('fSort').value;
-  let list = models.models.filter(m => {
+  const list = models.models.filter(m => {
     if (type !== 'all' && m.type !== type) return false;
     if (flag !== 'all' && (flag === 'contest' ? m.contest == null : m[flag] !== true)) return false;
     if (q) {
@@ -409,13 +542,12 @@ function renderModelGrid(){
       if (!hay.includes(q)) return false;
     }
     return true;
-  });
-  list.sort((a, b) => {
+  }).sort((a, b) => {
     if (sort === 'title') return String(a.title || '').localeCompare(String(b.title || ''), loc());
     if (sort === 'created_at') return String(b.created_at || '').localeCompare(String(a.created_at || ''));
     return num(b[sort]) - num(a[sort]);
   });
-  const sumOf = k => list.reduce((a, x) => a + num(x[k]), 0);
+  const sumOf = key => list.reduce((a, x) => a + num(x[key]), 0);
   $('modelCount').innerHTML = esc(t.showing(list.length, models.total)) + '<br>' + esc(bi(
     `סה"כ בתצוגה: לייקים ${fmt(sumOf('likes'))} · הורדות ${fmt(sumOf('downloads'))} · הדפסות ${fmt(sumOf('prints'))} · Boosts ${fmt(sumOf('boosts'))} · אוספים ${fmt(sumOf('collections'))} · תגובות ${fmt(sumOf('comments'))}`,
     `Totals shown: likes ${fmt(sumOf('likes'))} · downloads ${fmt(sumOf('downloads'))} · prints ${fmt(sumOf('prints'))} · boosts ${fmt(sumOf('boosts'))} · collections ${fmt(sumOf('collections'))} · comments ${fmt(sumOf('comments'))}`));
@@ -423,18 +555,17 @@ function renderModelGrid(){
   const m = t.m;
   $('modelGrid').innerHTML = '<div class="mgrid">' + list.map(x => {
     const dpl = ratio(num(x.downloads), num(x.likes), 2);
-    const badges = [
-      x.exclusive ? `<span class="pill">${esc(t.fFlag.exclusive)}</span>` : '',
+    const flags = [
+      x.exclusive ? `<span class="pill warn">${esc(t.fFlag.exclusive)}</span>` : '',
       x.featured ? `<span class="pill ok">${esc(t.fFlag.featured)}</span>` : '',
-      x.contest ? `<span class="pill">${esc(t.fFlag.contest)}</span>` : ''
+      x.contest != null ? `<span class="pill">${esc(t.fFlag.contest)}</span>` : ''
     ].join('');
-    return `<div class="mcard">
+    const tags = (x.tags || []).slice(0, 4).map(tg => '#' + esc(tg)).join(' ');
+    return `<article class="mcard">
       <a href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener noreferrer"><img src="${esc(safeUrl(x.cover))}" alt="${esc(x.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"></a>
       <div class="body">
         <a class="t" href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener noreferrer">${esc(x.title || '—')}</a>
-        <div>${badges}</div>
-        <div class="meta" style="margin:0">${esc(x.license || '')}</div>
-        <div class="meta" style="margin:0">${(x.tags || []).slice(0, 4).map(tg => '#' + esc(tg)).join(' ')}</div>
+        <div>${flags}</div>
         <div class="st">
           <span>${esc(m.likes)} <b>${fmt(x.likes)}</b></span>
           <span>${esc(m.downloads)} <b>${fmt(x.downloads)}</b></span>
@@ -443,133 +574,126 @@ function renderModelGrid(){
           <span>${esc(m.collections)} <b>${fmt(x.collections)}</b></span>
           <span>${esc(m.comments)} <b>${fmt(x.comments)}</b></span>
         </div>
-        <div class="meta" style="margin:0">${esc(m.created)}: ${esc(fmtDate(x.created_at))} · ${esc(m.dpl)}: ${esc(dpl ?? '—')} ${calcBadge()}</div>
+        <div class="tags">${tags}</div>
+        <div class="foot">${esc(x.license || '')} · ${esc(m.created)} ${esc(fmtDate(x.created_at))} · ${esc(m.dpl)} ${esc(dpl ?? '—')}</div>
       </div>
-    </div>`;
+    </article>`;
   }).join('') + '</div>';
 }
 
 /* ---------- analytics ---------- */
 function renderAnalytics(){
-  const t = T[lang];
+  const t = tt();
   if (!models || !models.models.length) {
-    $('topLists').innerHTML = `<div class="empty" style="grid-column:1/-1">${esc(lang==='he'?'אין מודלים לניתוח.':'No models to analyze.')}</div>`;
+    $('topLists').innerHTML = `<div class="empty">${esc(bi('אין מודלים לניתוח.', 'No models to analyze.'))}</div>`;
     $('modelCompare').innerHTML = ''; $('patterns').innerHTML = ''; return;
   }
   const M = models.models;
-  const metrics = ['downloads','likes','prints','boosts'];
-  $('topLists').innerHTML = metrics.map(mt => {
-    const top = [...M].sort((a, b) => num(b[mt]) - num(a[mt])).slice(0, 5);
-    return `<div><h3>${esc(t.topMetric[mt])}</h3><ul class="list">` +
-      top.map(x => `<li><span>${esc(x.title || '—')}</span><b>${fmt(x[mt])}</b></li>`).join('') + '</ul></div>';
+  $('topLists').innerHTML = ['downloads','likes','prints','boosts'].map(mt2 => {
+    const top = [...M].sort((a, b) => num(b[mt2]) - num(a[mt2])).slice(0, 5);
+    return `<div><h3>${esc(t.topMetric[mt2])}</h3><ul class="list">` +
+      top.map(x => `<li><span>${esc(x.title || '—')}</span><b>${fmt(x[mt2])}</b></li>`).join('') + '</ul></div>';
   }).join('');
 
   const opts = M.map(x => `<option value="${esc(x.id)}">${esc(x.title || x.id)}</option>`).join('');
-  // comparison selects are rebuilt each render; keep the chosen models
   const aSel = $('mcA')?.value, bSel = $('mcB')?.value;
-  $('modelCompare').innerHTML = `<div class="controls" style="grid-template-columns:1fr 1fr">
-      <select id="mcA" aria-label="${esc(t.sel.a)}" onchange="renderAnalytics()">${opts}</select>
-      <select id="mcB" aria-label="${esc(t.sel.b)}" onchange="renderAnalytics()">${opts}</select></div>
+  $('modelCompare').innerHTML = `<div class="toolbar" style="grid-template-columns:1fr 1fr">
+      <select id="mcA" aria-label="${esc(t.manual.sel.a)}" onchange="renderAnalytics()">${opts}</select>
+      <select id="mcB" aria-label="${esc(t.manual.sel.b)}" onchange="renderAnalytics()">${opts}</select></div>
     <div id="mcOut"></div>`;
-  if (aSel) $('mcA').value = aSel; if (bSel) $('mcB').value = bSel;
+  if (aSel) $('mcA').value = aSel;
+  if (bSel) $('mcB').value = bSel;
   const a = M.find(x => x.id === $('mcA').value), b = M.find(x => x.id === $('mcB').value);
   if (a && b) {
     const rows = [['likes','likes'],['downloads','downloads'],['prints','prints'],['boosts','boosts'],['collections','collections'],['comments','comments']];
-    $('mcOut').innerHTML = `<table><tr><th></th><th class="n">${esc(a.title)}</th><th class="n">${esc(b.title)}</th></tr>` +
+    $('mcOut').innerHTML = `<div class="table-wrap"><table><tr><th>${esc(t.metricH)}</th><th class="n">${esc(a.title)}</th><th class="n">${esc(b.title)}</th></tr>` +
       rows.map(([k, l]) => `<tr><td>${esc(t.m[l])}</td><td class="n">${fmt(a[k])}</td><td class="n">${fmt(b[k])}</td></tr>`).join('') +
       `<tr><td>${esc(t.m.dpl)} ${calcBadge()}</td><td class="n">${ratio(num(a.downloads), num(a.likes)) ?? '—'}</td><td class="n">${ratio(num(b.downloads), num(b.likes)) ?? '—'}</td></tr>` +
-      `</table>`;
+      `</table></div>`;
   }
 
-  // patterns (calculated from your own models only)
-  const dl = M.map(x => num(x.downloads));
-  const med = median(dl);
-  const groupStats = (items) => ({ n: items.length, dl: avg(items.map(x => num(x.downloads))), lk: avg(items.map(x => num(x.likes))) });
-
+  // patterns: calculated only from the user's own models
+  const med = median(M.map(x => num(x.downloads)));
+  const groupStats = items => ({ n: items.length, dl: avg(items.map(x => num(x.downloads))), lk: avg(items.map(x => num(x.likes))) });
   const tagMap = {};
   M.forEach(x => (x.tags || []).forEach(tg => { (tagMap[tg] = tagMap[tg] || []).push(x); }));
   const tagRows = Object.entries(tagMap).filter(([, arr]) => arr.length >= 2)
-    .map(([tg, arr]) => ({ tg, ...groupStats(arr) })).sort((a, b) => (b.dl ?? 0) - (a.dl ?? 0)).slice(0, 12);
-
+    .map(([tg, arr]) => ({ key: tg, ...groupStats(arr) })).sort((a, b) => (b.dl ?? 0) - (a.dl ?? 0)).slice(0, 12);
   const typeRows = ['3d','2d'].map(tp => ({ key: tp, ...groupStats(M.filter(x => x.type === tp)) })).filter(r => r.n > 0);
   const flagRows = ['exclusive','featured','official','printable','contest'].map(f => ({ key: f, ...groupStats(M.filter(x => f === 'contest' ? x.contest != null : x[f] === true)) })).filter(r => r.n > 0);
   const licRows = [...new Set(M.map(x => x.license).filter(Boolean))].map(l => ({ key: l, ...groupStats(M.filter(x => x.license === l)) }));
-
-  const table = (title, rows, labelFn) => rows.length
-    ? `<h3>${esc(title)}</h3><table><tr><th>${esc(lang==='he'?'קבוצה':'Group')}</th><th class="n">${esc(t.count)}</th><th class="n">${esc(t.avgDl)}</th><th class="n">${esc(t.avgLk)}</th></tr>` +
-      rows.map(r => `<tr><td>${esc(labelFn(r))}</td><td class="n">${r.n}</td><td class="n">${r.dl === null ? '—' : fmt(Math.round(r.dl))}</td><td class="n">${r.lk === null ? '—' : fmt(Math.round(r.lk))}</td></tr>`).join('') + '</table>'
-    : `<h3>${esc(title)}</h3><div class="meta">${esc(t.none)}</div>`;
-  const typeLabel = r => t.fType[r.key] || r.key;
-  const flagLabel = r => t.fFlag[r.key] || r.key;
-  const outH = M.filter(x => med !== null && num(x.downloads) > 2 * med && med > 0);
-  const outL = M.filter(x => med !== null && med > 0 && num(x.downloads) < med / 2);
-
+  const table = (title, rows, labelFn) => {
+    const head = `<h3>${esc(title)} ${calcBadge()}</h3>`;
+    if (!rows.length) return head + `<div class="meta">${esc(t.none)}</div>`;
+    return head + `<div class="table-wrap"><table><tr><th>${esc(t.group)}</th><th class="n">${esc(t.count)}</th><th class="n">${esc(t.avgDl)}</th><th class="n">${esc(t.avgLk)}</th></tr>` +
+      rows.map(r => `<tr><td>${esc(labelFn(r))}</td><td class="n">${r.n}</td><td class="n">${r.dl === null ? '—' : fmt(Math.round(r.dl))}</td><td class="n">${r.lk === null ? '—' : fmt(Math.round(r.lk))}</td></tr>`).join('') + '</table></div>';
+  };
+  const outH = M.filter(x => med && num(x.downloads) > 2 * med);
+  const outL = M.filter(x => med && num(x.downloads) < med / 2);
+  const outRows = [...outH.map(x => [x, t.strong]), ...outL.map(x => [x, t.weak])].slice(0, 8);
   $('patterns').innerHTML =
-    `<div class="meta">${esc(lang==='he'?'הערכים מחושבים רק מתוך המודלים שלך.':'Values are calculated only from your own models.')} ${calcBadge()}</div>` +
-    table(t.typeStats, typeRows, typeLabel) +
-    table(t.flagStats, flagRows, flagLabel) +
-    table(bi('לפי רישיון', 'By license'), licRows, r => r.key) +
-    table(t.tagStats, tagRows, r => r.tg) +
-    `<h3>${esc(t.outliers)}</h3>
-     <div class="meta">${esc(t.strong)}: <b>${outH.length}</b> · ${esc(t.weak)}: <b>${outL.length}</b></div>
-     <ul class="list">${[...outH.map(x => [x, 'strong']), ...outL.map(x => [x, 'weak'])].slice(0, 8)
-        .map(([x, k]) => `<li><span>${esc(x.title || '—')}</span><b>${fmt(x.downloads)} · ${esc(k==='strong'?t.strong:t.weak)}</b></li>`).join('') || `<li><span>${esc(t.none)}</span></li>`}</ul>`;
+    table(t.typeStats, typeRows, r => t.fType[r.key] || r.key) +
+    table(t.flagStats, flagRows, r => t.fFlag[r.key] || r.key) +
+    table(t.licStats, licRows, r => r.key) +
+    table(t.tagStats, tagRows, r => r.key) +
+    `<h3>${esc(t.outliers)} ${calcBadge()}</h3>` +
+    `<div class="meta">${esc(t.strong)}: <b>${outH.length}</b> · ${esc(t.weak)}: <b>${outL.length}</b></div>` +
+    `<ul class="list">${outRows.map(([x, label]) => `<li><span>${esc(x.title || '—')}</span><b>${fmt(x.downloads)} · ${esc(label)}</b></li>`).join('') || `<li><span>${esc(t.none)}</span></li>`}</ul>`;
 }
 
 /* ---------- trends ---------- */
 function lineChart(snaps){
-  const keys = [['likes','#4fd1c5'],['downloads','#f6ad55'],['followers','#90cdf4']];
-  const W = 640, H = 220, P = 30;
+  const keys = [['likes','#4fd1c5'],['downloads','#f6ad55'],['followers','#7aa2f7']];
+  const W = 640, H = 230, P = 34;
   const xs = snaps.map(s => s.t);
   const minX = Math.min(...xs), maxX = Math.max(...xs);
   const allY = snaps.flatMap(s => keys.map(([k]) => num(s[k])));
   const minY = Math.min(...allY), maxY = Math.max(...allY);
-  const sx = t => maxX === minX ? W / 2 : P + (t - minX) / (maxX - minX) * (W - 2 * P);
+  const sx = tm => maxX === minX ? W / 2 : P + (tm - minX) / (maxX - minX) * (W - 2 * P);
   const sy = v => maxY === minY ? H / 2 : H - P - (v - minY) / (maxY - minY) * (H - 2 * P);
   const lines = keys.map(([k, c]) => {
     const pts = snaps.map(s => `${sx(s.t).toFixed(1)},${sy(num(s[k])).toFixed(1)}`).join(' ');
-    return `<polyline fill="none" stroke="${c}" stroke-width="2.5" points="${pts}"/>` +
-      snaps.map(s => `<circle cx="${sx(s.t).toFixed(1)}" cy="${sy(num(s[k])).toFixed(1)}" r="3" fill="${c}"/>`).join('');
+    return `<polyline fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round" points="${pts}"/>` +
+      snaps.map(s => `<circle cx="${sx(s.t).toFixed(1)}" cy="${sy(num(s[k])).toFixed(1)}" r="3.2" fill="${c}"/>`).join('');
   }).join('');
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img">
-    <line x1="${P}" y1="${H-P}" x2="${W-P}" y2="${H-P}" stroke="#2a2e38"/>
-    <text x="${P}" y="${H-8}" fill="#8a90a0" font-size="11">${esc(fmtDate(new Date(minX).toISOString()))}</text>
-    <text x="${W-P}" y="${H-8}" fill="#8a90a0" font-size="11" text-anchor="end">${esc(fmtDate(new Date(maxX).toISOString()))}</text>
-    <text x="4" y="${P}" fill="#8a90a0" font-size="11">${fmt(maxY)}</text>
-    <text x="4" y="${H-P}" fill="#8a90a0" font-size="11">${fmt(minY)}</text>
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(tt().hGrowth)}">
+    <line x1="${P}" y1="${H-P}" x2="${W-P}" y2="${H-P}" stroke="#252a36"/>
+    <text x="${P}" y="${H-10}" fill="#8b93a7" font-size="11">${esc(fmtDate(new Date(minX).toISOString()))}</text>
+    <text x="${W-P}" y="${H-10}" fill="#8b93a7" font-size="11" text-anchor="end">${esc(fmtDate(new Date(maxX).toISOString()))}</text>
+    <text x="4" y="${P}" fill="#8b93a7" font-size="11">${fmt(maxY)}</text>
+    <text x="4" y="${H-P}" fill="#8b93a7" font-size="11">${fmt(minY)}</text>
     ${lines}</svg>
-    <div class="legend">${keys.map(([k, c], i) => `<span><i style="background:${c}"></i>${esc(T[lang].chartLegend[i])}</span>`).join('')}</div>`;
+    <div class="legend">${keys.map(([k, c], i) => `<span><i style="background:${c}"></i>${esc(tt().chartLegend[i])}</span>`).join('')}</div>`;
 }
 
 function renderTrends(){
-  const t = T[lang];
+  const t = tt();
   const snaps = loadSnaps();
   if (snaps.length < 2 || !profile) {
-    $('growthChart').innerHTML = `<div class="empty">${esc(t.noSnap)}</div><div class="meta">${esc(t.snapNote)}</div>`;
+    $('growthChart').innerHTML = `<div class="empty">${esc(t.noSnap)}</div><div class="foot-note">${esc(t.snapNote)}</div>`;
     $('growthTable').innerHTML = '';
   } else {
-    $('growthChart').innerHTML = lineChart(snaps) + `<div class="meta">${esc(t.snapNote)} ${calcBadge()}</div>`;
+    $('growthChart').innerHTML = lineChart(snaps) + `<div class="foot-note">${esc(t.snapNote)} ${calcBadge()}</div>`;
     const now = snaps[snaps.length - 1];
     const cols = [null, 1, 7, 30].map(d => d === null ? now : snapAgo(snaps, d));
-    const rows = [['likes','likes'],['downloads','downloads'],['followers','followers']];
-    $('growthTable').innerHTML = `<table><tr>${t.growthCols.map((c, i) => `<th class="${i ? 'n' : ''}">${esc(c)}</th>`).join('')}</tr>` +
-      rows.map(([k, label], ri) => `<tr><td>${esc(t.chartLegend[ri])}</td>` +
-        cols.map(s => `<td class="n">${s ? fmt(s[k]) : '—'}</td>`).join('') + '</tr>').join('') + '</table>' +
-      `<div class="meta">${esc(lang==='he'?'"—" = אין צילום מלפני התקופה הזו, ולכן לא מוצג ערך.':'"—" means no snapshot from that period yet, so no value is shown.')}</div>`;
+    const rows = [['likes'], ['downloads'], ['followers']];
+    $('growthTable').innerHTML = `<div class="table-wrap"><table><tr>${t.growthCols.map((c, i) => `<th class="${i ? 'n' : ''}">${esc(c)}</th>`).join('')}</tr>` +
+      rows.map(([k], ri) => `<tr><td>${esc(t.chartLegend[ri])}</td>` + cols.map(s => `<td class="n">${s ? fmt(s[k]) : '—'}</td>`).join('') + '</tr>').join('') +
+      `</table></div><div class="foot-note">${esc(bi('"—" = אין צילום מלפני התקופה הזו, ולכן לא מוצג ערך.', '"—" means no snapshot from that period yet, so no value is shown.'))}</div>`;
   }
 
   const top = models ? [...models.models].sort((a, b) => num(b.downloads) - num(a.downloads)).slice(0, 10) : [];
-  if (!top.length) { $('topChart').innerHTML = `<div class="empty">${esc(lang==='he'?'אין נתונים.':'No data.')}</div>`; return; }
+  if (!top.length) { $('topChart').innerHTML = `<div class="empty">${esc(bi('אין נתונים.', 'No data.'))}</div>`; return; }
   const max = Math.max(1, ...top.map(x => num(x.downloads)));
   $('topChart').innerHTML = top.map(x =>
-    `<div class="bar-row"><span title="${esc(x.title)}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.title || '—')}</span>
+    `<div class="bar-row"><span title="${esc(x.title)}">${esc(x.title || '—')}</span>
      <div class="bar-track"><div class="bar" style="width:${(num(x.downloads) / max * 100).toFixed(1)}%"></div></div>
      <span class="bar-val">${fmt(x.downloads)}</span></div>`).join('');
 }
 
 /* ---------- insights ---------- */
 function renderInsights(){
-  const t = T[lang];
+  const t = tt();
   const out = [];
   if (profile) {
     const L = num(profile.likes_received), D = num(profile.downloads_received), B = num(profile.boosts_received);
@@ -578,9 +702,10 @@ function renderInsights(){
     if (models && models.models.length) {
       const dsum = models.models.reduce((a, x) => a + num(x.downloads), 0);
       const psum = models.models.reduce((a, x) => a + num(x.prints), 0);
-      if (dsum > 0 && D > dsum) out.push({ s: bi(`ההורדות בפרופיל (${fmt(D)}) גבוהות ב-${fmt(D - dsum)} מסכום המודלים הרשומים (${fmt(dsum)}). ה-API לא מסביר את הפער.`, `Profile downloads (${fmt(D)}) are ${fmt(D - dsum)} higher than the sum of listed models (${fmt(dsum)}). The API docs do not explain the gap.`), data: true });
-      if (dsum > 0) out.push({ s: bi(`הדפסות מתוך הורדות במודלים הרשומים: ${(psum / dsum * 100).toFixed(1)}%.`, `Prints per download across listed models: ${(psum / dsum * 100).toFixed(1)}%.`), data: true });
+      if (dsum > 0 && D > dsum) out.push({ s: t.ins.gap(fmt(D), fmt(D - dsum)), data: true });
+      if (dsum > 0) out.push({ s: t.ins.prints((psum / dsum * 100).toFixed(1)), data: true });
     }
+    if (profile.following > 0) out.push({ s: bi(`${ratio(profile.followers, profile.following)} עוקבים לכל חשבון שאתה עוקב אחריו (מחושב).`, `${ratio(profile.followers, profile.following)} followers for each account you follow (calculated).`), data: true });
   }
   if (models && models.models.length) {
     const M = models.models;
@@ -605,7 +730,6 @@ function renderInsights(){
     }
     const ex = M.filter(x => x.exclusive === true), rg = M.filter(x => x.exclusive === false);
     if (ex.length && rg.length) out.push({ s: t.ins.flagExcl(ex.length, rg.length, fmt(Math.round(avg(ex.map(x => num(x.downloads)))))), data: true });
-    // estimates, clearly labelled
     const under = tagAvg.filter(x => x.n === 2 && x.dl > overall).sort((a, b) => b.dl - a.dl)[0];
     if (under) out.push({ s: t.ins.estTag(under.tg), data: false });
     if (typeAvg.length > 1) {
@@ -615,71 +739,33 @@ function renderInsights(){
   } else {
     out.push({ s: t.ins.noModelsIns, data: true });
   }
-  $('insights').innerHTML = out.map(o =>
-    `<div class="insight ${o.data ? 'data' : ''}">${esc(o.s)} <span class="badge ${o.data ? 'calc' : 'est'}">${esc(o.data ? (lang==='he'?'מחושב':'Calculated') : (lang==='he'?'הערכה':'Estimate'))}</span></div>`
-  ).join('') + `<div class="meta">${esc(t.ins.basis)}</div>`;
+  $('insights').innerHTML = out.length
+    ? out.map(o => `<div class="insight ${o.data ? 'data' : 'est'}">${esc(o.s)} ${badge(o.data ? 'calc' : 'est')}</div>`).join('') + `<div class="foot-note">${esc(t.ins.basis)}</div>`
+    : `<div class="empty">${esc(t.ins.noModelsIns)}</div>`;
 }
 
-/* ---------- render all ---------- */
-/* ---------- manual data, trend ideas, export/import (ported from the old homepage) ---------- */
+/* ---------- manual data, trend ideas, export/import ---------- */
 const MK = 'mw_dashboard_v1';
 let MS = (() => { try { return JSON.parse(localStorage.getItem(MK) || 'null'); } catch { return null; } })()
   || { models: [], trend: '', prefs: 'fidget, flexi, articulated, gear, cube' };
 const mSaveLocal = () => { try { localStorage.setItem(MK, JSON.stringify(MS)); } catch {} };
-const MT = {
-  he: { h:'נתונים ידניים, רעיונות וגיבוי', intro:'מודלים שתוסיף ידנית נשמרים בדפדפן הזה בלבד. הם לא נשלפים מ-MakerWorld ולא נכנסים לחישובי ה-API.',
-    addH:'הוספה / עריכה של מודל ידני', name:'שם המודל', cat:'קטגוריה', tags:'תגיות, מופרדות ברווח', likes:'לייקים', down:'הורדות', prints:'הדפסות',
-    save:'שמור', clear:'נקה', listH:'מודלים ידניים', edit:'ערוך', del:'מחק', none:'אין מודלים ידניים',
-    tH:'רעיונות מתוך רשימה שתדביק', tIntro:'שורה לכל מודל: שם,קטגוריה,תגיות. העתק מדפי Trending ב-MakerWorld. הכלי מחשב אילו תגיות פופולריות ברשימה אתה לא משתמש בהן.',
-    prefsPh:'מילות העדפה, מופרדות בפסיקים (למשל: fidget, flexi)', analyze:'נתח', ideasNone:'הדבק רשימה כדי לקבל רעיונות.',
-    ideaTags:'תגיות פופולריות ברשימה שאין לך בהן מודלים (מחושב)', ideaMatch:'פריטים מהרשימה שמתאימים להעדפות שלך (מחושב)', ideaNone2:'אין התאמות להעדפות בתוך הרשימה.',
-    eH:'ייצוא וגיבוי', eCsv:'ייצוא CSV (מודלי ה-API + ידניים)', eJson:'גיבוי JSON (ידניים + רשימה + העדפות)',
-    iH:'ייבוא', iNote:'JSON מחליף את הנתונים הידניים. CSV מוסיף מודלים ידניים (שם,קטגוריה,תגיות,לייקים,הורדות,הדפסות).',
-    rH:'איפוס נתונים ידניים', rBtn:'מחק את כל הנתונים הידניים', confirmDel:'למחוק את המודל?', confirmReset:'למחוק את כל הנתונים הידניים? לא ניתן לשחזר.',
-    needName:'צריך שם למודל', ok:'הייבוא הסתיים', src:'מקור' },
-  en: { h:'Manual data, trend ideas and backup', intro:'Models you add by hand are stored in this browser only. They are not fetched from MakerWorld and are not part of the API calculations.',
-    addH:'Add / edit a manual model', name:'Model name', cat:'Category', tags:'Tags, separated by spaces', likes:'Likes', down:'Downloads', prints:'Prints',
-    save:'Save', clear:'Clear', listH:'Manual models', edit:'Edit', del:'Delete', none:'No manual models',
-    tH:'Ideas from a list you paste', tIntro:'One model per line: name,category,tags. Copy from MakerWorld Trending pages. The tool finds popular tags in the list that you do not use.',
-    prefsPh:'Preference words, comma-separated (e.g. fidget, flexi)', analyze:'Analyze', ideasNone:'Paste a list to get ideas.',
-    ideaTags:'Popular tags in the list that you have no models with (calculated)', ideaMatch:'Items in the list that match your preferences (calculated)', ideaNone2:'No preference matches in the list.',
-    eH:'Export and backup', eCsv:'Export CSV (API models + manual)', eJson:'Backup JSON (manual + list + preferences)',
-    iH:'Import', iNote:'JSON replaces the manual data. CSV adds manual models (name,category,tags,likes,downloads,prints).',
-    rH:'Reset manual data', rBtn:'Delete all manual data', confirmDel:'Delete this model?', confirmReset:'Delete all manual data? This cannot be undone.',
-    needName:'A model name is required', ok:'Import finished', src:'Source' }
-};
-const mt = () => MT[lang];
-
-function applyManual(){
-  const t = mt();
-  const set = (id, v) => { const el = $(id); if (el) el.textContent = v; };
-  set('mH', t.h); set('mIntro', t.intro); set('mAddH', t.addH); set('mSave', t.save); set('mClear', t.clear);
-  set('mListH', t.listH); set('tH', t.tH); set('tIntro', t.tIntro); set('tBtn', t.analyze);
-  set('eH', t.eH); set('eCsv', t.eCsv); set('eJson', t.eJson); set('iH', t.iH); set('iNote', t.iNote);
-  set('rH', t.rH); set('rBtn', t.rBtn);
-  const lbl = { mName: t.name, mCat: t.cat, mTags: t.tags, mLikes: t.likes, mDown: t.down, mPrints: t.prints };
-  for (const [id, v] of Object.entries(lbl)) $(id).placeholder = v;
-  $('prefs').placeholder = t.prefsPh;
-  $('prefs').value = MS.prefs || '';
-  $('trend').value = MS.trend || '';
-}
 
 function mSaveModel(){
-  const t = mt();
+  const m = mt();
   const name = $('mName').value.trim();
-  if (!name) return alert(t.needName);
-  const m = { id: $('mId').value || (Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), name,
+  if (!name) return alert(m.needName);
+  const item = { id: $('mId').value || (Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), name,
     cat: $('mCat').value.trim() || 'other', tags: $('mTags').value.trim(),
     likes: +$('mLikes').value || 0, downloads: +$('mDown').value || 0, prints: +$('mPrints').value || 0 };
-  const i = MS.models.findIndex(x => x.id === m.id);
-  i >= 0 ? MS.models[i] = m : MS.models.push(m);
+  const i = MS.models.findIndex(x => x.id === item.id);
+  i >= 0 ? MS.models[i] = item : MS.models.push(item);
   mSaveLocal(); mClearForm(); renderManual();
 }
 function mEditModel(id){
-  const m = MS.models.find(x => x.id === id); if (!m) return;
-  $('mId').value = m.id; $('mName').value = m.name; $('mCat').value = m.cat; $('mTags').value = m.tags;
-  $('mLikes').value = m.likes; $('mDown').value = m.downloads; $('mPrints').value = m.prints;
-  $('sec-manual').scrollIntoView({ behavior: 'smooth' });
+  const item = MS.models.find(x => x.id === id); if (!item) return;
+  $('mId').value = item.id; $('mName').value = item.name; $('mCat').value = item.cat; $('mTags').value = item.tags;
+  $('mLikes').value = item.likes; $('mDown').value = item.downloads; $('mPrints').value = item.prints;
+  $('mName').focus();
 }
 function mDeleteModel(id){
   if (!confirm(mt().confirmDel)) return;
@@ -688,36 +774,32 @@ function mDeleteModel(id){
 function mClearForm(){ ['mId','mName','mCat','mTags','mLikes','mDown','mPrints'].forEach(i => $(i).value = ''); }
 
 function renderManualTable(){
-  const t = mt();
-  const rows = MS.models.map(m => `<tr><td>${esc(m.name)}</td><td>${esc(m.cat)}</td><td class="n">${fmt(m.likes)}</td><td class="n">${fmt(m.downloads)}</td><td class="n">${fmt(m.prints)}</td>
-    <td><button class="btn" onclick="mEditModel('${esc(m.id)}')">${esc(t.edit)}</button> <button class="btn" onclick="mDeleteModel('${esc(m.id)}')">${esc(t.del)}</button></td></tr>`).join('');
-  $('mTable').innerHTML = `<tr><th>${esc(t.name)}</th><th>${esc(t.cat)}</th><th class="n">${esc(t.likes)}</th><th class="n">${esc(t.down)}</th><th class="n">${esc(t.prints)}</th><th></th></tr>` +
-    (rows || `<tr><td colspan="6">${esc(t.none)}</td></tr>`);
+  const m = mt();
+  const rows = MS.models.map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.cat)}</td><td class="n">${fmt(x.likes)}</td><td class="n">${fmt(x.downloads)}</td><td class="n">${fmt(x.prints)}</td>
+    <td class="n"><button class="btn" onclick="mEditModel('${esc(x.id)}')">${esc(m.edit)}</button> <button class="btn danger" onclick="mDeleteModel('${esc(x.id)}')">${esc(m.del)}</button></td></tr>`).join('');
+  $('mTable').innerHTML = `<tr><th>${esc(m.name)}</th><th>${esc(m.cat)}</th><th class="n">${esc(m.likes)}</th><th class="n">${esc(m.down)}</th><th class="n">${esc(m.prints)}</th><th></th></tr>` +
+    (rows || `<tr><td colspan="6">${esc(m.none)}</td></tr>`);
 }
 
 function parseLines(text){ return text.split('\n').map(l => l.trim()).filter(Boolean).map(l => l.split(',').map(s => s.trim())); }
-function mSaveTrend(){
-  MS.trend = $('trend').value; MS.prefs = $('prefs').value; mSaveLocal(); renderIdeas();
-}
+function mSaveTrend(){ MS.trend = $('trend').value; MS.prefs = $('prefs').value; mSaveLocal(); renderIdeas(); }
 function renderIdeas(){
-  const t = mt();
+  const m = mt();
   const rows = parseLines($('trend').value || MS.trend || '');
-  if (!rows.length) { $('ideas').innerHTML = `<div class="meta">${esc(t.ideasNone)}</div>`; return; }
-  // tags the user already has (API models + manual models)
+  if (!rows.length) { $('ideas').innerHTML = `<div class="meta">${esc(m.ideasNone)}</div>`; return; }
   const mine = new Set();
-  (models?.models || []).forEach(m => (m.tags || []).forEach(x => mine.add(String(x).toLowerCase())));
-  MS.models.forEach(m => String(m.tags || '').split(/\s+/).forEach(x => x && mine.add(x.toLowerCase())));
+  (models?.models || []).forEach(x => (x.tags || []).forEach(tg => mine.add(String(tg).toLowerCase())));
+  MS.models.forEach(x => String(x.tags || '').split(/\s+/).forEach(tg => tg && mine.add(tg.toLowerCase())));
   const counts = {};
-  rows.forEach(r => String(r[2] || '').toLowerCase().split(/\s+/).filter(w => w.length > 2)
-    .forEach(w => counts[w] = (counts[w] || 0) + 1));
+  rows.forEach(r => String(r[2] || '').toLowerCase().split(/\s+/).filter(w => w.length > 2).forEach(w => counts[w] = (counts[w] || 0) + 1));
   const missing = Object.entries(counts).filter(([w]) => !mine.has(w)).sort((a, b) => b[1] - a[1]).slice(0, 8);
   const prefs = $('prefs').value.toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
   const matches = rows.filter(r => prefs.some(p => (r[0] + ' ' + (r[2] || '')).toLowerCase().includes(p))).slice(0, 6);
   let html = '';
-  if (missing.length) html += `<h3>${esc(t.ideaTags)}</h3><div>` + missing.map(([w, n]) => `<span class="pill">${esc(w)} · ${n}</span>`).join('') + '</div>';
-  html += `<h3>${esc(t.ideaMatch)}</h3>` + (matches.length
-    ? matches.map(r => `<div class="insight">${esc(r[0])}</div>`).join('')
-    : `<div class="meta">${esc(t.ideaNone2)}</div>`);
+  if (missing.length) html += `<h3>${esc(m.ideaTags)}</h3><div>` + missing.map(([w, n]) => `<span class="pill">${esc(w)} · ${n}</span>`).join('') + '</div>';
+  html += `<h3>${esc(m.ideaMatch)}</h3>` + (matches.length
+    ? matches.map(r => `<div class="insight data">${esc(r[0])}</div>`).join('')
+    : `<div class="meta">${esc(m.ideaNone2)}</div>`);
   $('ideas').innerHTML = html;
 }
 
@@ -725,18 +807,16 @@ function mDownload(name, text, type){
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
 }
-function csvCell(v){ return '"' + String(v ?? '').replace(/"/g, '""') + '"'; }
+const csvCell = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
 function mExportCSV(){
-  const t = mt();
   const head = ['source','name','type_or_category','tags','likes','downloads','prints','boosts','created_at'];
-  const api = (models?.models || []).map(m => ['api', m.title, m.type, (m.tags || []).join(' '), m.likes, m.downloads, m.prints, m.boosts, m.created_at]);
-  const man = MS.models.map(m => ['manual', m.name, m.cat, m.tags, m.likes, m.downloads, m.prints, '', '']);
-  const csv = '﻿' + [head, ...api, ...man].map(r => r.map(csvCell).join(',')).join('\n');
-  mDownload('makerworld-models.csv', csv, 'text/csv');
+  const api = (models?.models || []).map(x => ['api', x.title, x.type, (x.tags || []).join(' '), x.likes, x.downloads, x.prints, x.boosts, x.created_at]);
+  const man = MS.models.map(x => ['manual', x.name, x.cat, x.tags, x.likes, x.downloads, x.prints, '', '']);
+  mDownload('makerworld-models.csv', '﻿' + [head, ...api, ...man].map(r => r.map(csvCell).join(',')).join('\n'), 'text/csv');
 }
 function mExportJSON(){ mDownload('makerworld-backup.json', JSON.stringify(MS, null, 2), 'application/json'); }
 function mImport(input){
-  const t = mt();
+  const m = mt();
   const f = input.files[0]; if (!f) return;
   const reader = new FileReader();
   reader.onload = () => {
@@ -754,7 +834,7 @@ function mImport(input){
             tags: r[2] || '', likes: +r[3] || 0, downloads: +r[4] || 0, prints: +r[5] || 0 });
         });
       }
-      mSaveLocal(); renderAll(); alert(t.ok);
+      mSaveLocal(); renderAll(); alert(m.ok);
     } catch (e) { alert(String(e.message)); }
   };
   reader.readAsText(f);
@@ -763,11 +843,16 @@ function mReset(){
   if (!confirm(mt().confirmReset)) return;
   MS = { models: [], trend: '', prefs: 'fidget, flexi, articulated, gear, cube' }; mSaveLocal(); renderAll();
 }
-function renderManual(){ applyManual(); renderManualTable(); renderIdeas(); }
+function renderManual(){
+  $('prefs').value = MS.prefs || '';
+  $('trend').value = MS.trend || '';
+  renderManualTable(); renderIdeas();
+}
 $('prefs').addEventListener('change', () => { MS.prefs = $('prefs').value; mSaveLocal(); renderIdeas(); });
 
+/* ---------- render everything ---------- */
 function renderAll(){
-  const t = T[lang];
+  const t = tt();
   applyStatic();
   renderOverview();
   renderModelGrid();
@@ -775,12 +860,13 @@ function renderAll(){
   renderTrends();
   renderInsights();
   renderManual();
-  renderRecon();
   const when = profile?.fetched_at || models?.fetched_at;
-  $('meta').innerHTML = esc(when ? t.updated + new Date(when).toLocaleString(loc()) : t.never) +
-    '<br>' + esc(t.credits) + fmt(lastCredits) +
-    ((profile?.cached || models?.cached) ? '<br>' + esc(t.cached) : '') +
-    '<br>' + esc(t.refreshNote);
+  const parts = [];
+  parts.push(when ? `<b>${esc(t.updated)}</b>${esc(new Date(when).toLocaleString(loc()))}` : esc(t.never));
+  parts.push(esc(t.credits) + `<b>${fmt(lastCredits)}</b>`);
+  if (profile?.cached || models?.cached) parts.push(esc(t.cached));
+  parts.push(esc(t.refreshNote));
+  $('meta').innerHTML = parts.join('<br>');
 }
 
 /* ---------- loading ---------- */
@@ -790,9 +876,8 @@ async function getJson(path, force){
   return { ok: res.ok && !data.error, data, status: res.status };
 }
 
-let lastCredits = 0;
 async function load(force){
-  const t = T[lang];
+  const t = tt();
   $('err').classList.remove('show');
   $('topCard').classList.add('loading');
   $('refreshBtn').disabled = true; $('refreshBtn').textContent = t.busy;
@@ -806,7 +891,6 @@ async function load(force){
       else profile = p.data;
       if (!m.ok) showError(m.data.error, m.data.message);
       else models = m.data;
-      // credits actually spent by this refresh (cached answers cost nothing)
       lastCredits = (p.ok && !p.data.cached ? (p.data.credits_used || 0) : 0) +
                     (m.ok && !m.data.cached ? (m.data.credits_used || 0) : 0);
       if (p.ok && m.ok) {
@@ -829,13 +913,19 @@ $('langBtn').onclick = () => {
   localStorage.setItem('mw_analytics_lang', lang);
   renderAll();
 };
+window.addEventListener('hashchange', () => setView(location.hash.slice(1)));
 
 try {
   const last = JSON.parse(localStorage.getItem('mw_analytics_last') || 'null');
   if (last) { profile = last.profile; models = last.models; }
 } catch {}
+setView(location.hash.slice(1));
 renderAll();
 load(false);
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 </script>
 </body>
 </html>
