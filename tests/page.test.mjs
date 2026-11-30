@@ -59,7 +59,8 @@ async function boot({ storageThrows = false, profileFails = false } = {}) {
   check('reconciliation table present', d.getElementById('recon').querySelectorAll('tr').length >= 5);
   check('patterns show license table', /Exclusive License/.test(d.getElementById('patterns').textContent));
   check('insights include estimate label', /Estimate|הערכה/.test(d.getElementById('insights').textContent));
-  check('unavailable list has 6 items', d.getElementById('unavail').querySelectorAll('li').length === 6);
+  check('scope note: Creator Center range and removed models mentioned', /Creator Center/.test(d.getElementById('recon').textContent) && /removed|\u05d4\u05d5\u05e1\u05e8\u05d5/.test(d.getElementById('recon').textContent));
+  check('unavailable list has 5 items', d.getElementById('unavail').querySelectorAll('li').length === 5);
   check('no JS errors on load', errors.length === 0);
 
   // 2. search, filters, sort

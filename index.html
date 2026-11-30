@@ -297,11 +297,12 @@ const T = {
     noSnap:'עדיין אין מספיק צילומים. כל רענון שומר צילום בדפדפן הזה. מגמות יופיעו אחרי לפחות 2 רענונים.',
     snapNote:'הצילומים נשמרים בדפדפן הזה בלבד ולא מסונכרנים בין מכשירים.',
     growthCols:['מדד','עכשיו','לפני יום','לפני שבוע','לפני חודש'], chartLegend:['לייקים','הורדות','עוקבים'],
-    gapNote:'Creator Center מציג נתונים היסטוריים לשנה 29.11.2025–29.11.2026 ובהם פעילות של 31 מודלים. ה-API מציג כרגע 27 מודלים בלבד. הסבר אפשרי לפער: חלק מהמודלים שהופיעו ב-Creator Center הוסרו או נמחקו מאז מ-MakerWorld, ולכן הפעילות ההיסטורית שלהם עדיין נספרת ב-Creator Center אך הם אינם מופיעים ברשימת המודלים הנוכחית של ה-API. בנוסף, יש לזכור שהשוואה בין נתוני שנה אחת לנתונים מצטברים אינה השוואה זהה לחלוטין.',
+    gapNote:'פער = סטטיסטיקת הפרופיל פחות סכום המודלים שהוחזרו כרגע מה-API. ה-API לא מסביר את הפער. הסבר אפשרי, לא מאומת: מודלים שהוסרו מהפרופיל ועדיין נספרים בסטטיסטיקה המצטברת. לא ניתן לאמת זאת מתוך ה-API.',
+    scopeH:'היקפי זמן שונים, לא להשוות ישירות',
+    scopeBody:'נתוני ה-API כאן הם סטטיסטיקות מצטברות של הפרופיל ורשימת המודלים הנוכחית. Creator Center מציג טווח תאריכים נבחר (למשל שנה אחת), והרשימה ההיסטורית שלו עשויה לכלול מודלים שהוסרו מהפרופיל ואינם מופיעים עוד ב-API. לכן מספר המודלים והסכומים ב-Creator Center יכולים להיות שונים משמעותית, ואין להשוות ביניהם כאילו הם אותו נתון. לא כל פער נובע ממודלים שנמחקו, ואין כאן שמות או נתונים של מודלים שאינם מוחזרים מה-API.',
     metricH:'מדד', profileH:'פרופיל', sumH:'סכום מודלים', gapH:'פער',
     unavail:[
-      ['תצוגות (views)', 'לא מופיע בשדות המאומתים של ה-API.'],
-      ['נקודות, פרסים ודירוג יוצר', 'לא מופיעים בתיעוד ה-API שנבדק.'],
+      ['תצוגות, חשיפות ונקודות', 'מופיעים ב-Creator Center (בטווח תאריכים נבחר) אך לא בשדות ה-API, ולכן לא מוצגים כאן.'],
       ['הדפסות ברמת הפרופיל', 'אין שדה prints בפרופיל. הדפסות זמינות לכל מודל בנפרד.'],
       ['מגמות לפני תחילת המעקב', 'לא קיימות. צילומים נשמרים רק מהרגע שבו התחלת לרענן בדפדפן הזה.'],
       ['מעקב אוטומטי יומי', 'כבוי. ייפתח רק אחרי אישור מכסת הקרדיטים החודשית.'],
@@ -321,7 +322,7 @@ const T = {
       estType:(t)=>`הערכה: מודלים מסוג "${t}" נראים חזקים אצלך. זו עדיין דגימה קטנה, לא מסקנה.`,
       noModelsIns:'אין מספיק מודלים כדי לזהות דפוסים.',
       basis:'כל תובנה מבוססת על הנתונים שה-API החזיר. תוויות "הערכה" הן השערות ואינן מובטחות.',
-      gap:(D,S)=>`ההורדות בפרופיל (${D}) גבוהות ב-${S} מסכום המודלים שמוחזרים כרגע ב-API. ייתכן שהפער כולל פעילות היסטורית של מודלים שהוסרו או נמחקו מ-MakerWorld ולכן כבר אינם מופיעים ברשימה הנוכחית.`,
+      gap:(D,S)=>`ההורדות בפרופיל (${D}) גבוהות ב-${S} מסכום המודלים שמוחזרים כרגע מה-API. ה-API לא מסביר את הפער; מודלים שהוסרו הם הסבר אפשרי בלבד, לא מאומת.`,
       prints:(r)=>`הדפסות מתוך הורדות במודלים הרשומים: ${r}%.`
     },
     manual:{ h:'נתונים ידניים, רעיונות וגיבוי', intro:'מודלים שתוסיף ידנית נשמרים בדפדפן הזה בלבד. הם לא נשלפים מ-MakerWorld ולא נכנסים לחישובי ה-API.',
@@ -359,11 +360,12 @@ const T = {
     noSnap:'Not enough snapshots yet. Each refresh saves one in this browser. Trends appear after at least 2 refreshes.',
     snapNote:'Snapshots are stored in this browser only and do not sync between devices.',
     growthCols:['Metric','Now','1 day ago','1 week ago','1 month ago'], chartLegend:['Likes','Downloads','Followers'],
-    gapNote:'Creator Center shows historical activity for the year 2025-11-29 to 2026-11-29 across 31 models, while the API currently returns only 27 models. A likely explanation is that some models shown in Creator Center have since been removed or deleted from MakerWorld: their historical activity remains in Creator Center totals, but they no longer appear in the current API model list. Also note that a one-year Creator Center period and cumulative API figures are not perfectly equivalent comparisons.',
+    gapNote:'Gap = profile statistic minus the sum of models the API currently returns. The API does not explain the gap. A possible, unverified explanation: models removed from the profile whose activity is still counted in cumulative statistics. This cannot be verified from the API.',
+    scopeH:'Different time scopes, do not compare directly',
+    scopeBody:'The API figures here are cumulative profile statistics and the current model list. Creator Center shows a selected date range (for example one year), and its historical list can include models that were removed from the profile and no longer appear in the API. Model counts and totals in Creator Center can therefore differ materially, and must not be compared as if they were the same data. Not every difference is necessarily caused by deleted models, and no names or figures for models the API does not return are shown here.',
     metricH:'Metric', profileH:'Profile', sumH:'Sum of models', gapH:'Gap',
     unavail:[
-      ['Views', 'Not in the verified API fields.'],
-      ['Points, rewards and creator score', 'Not in the API documentation I checked.'],
+      ['Views, impressions and points', 'Shown in Creator Center (for a selected date range) but not in the API fields, so not displayed here.'],
       ['Prints at profile level', 'The profile has no prints field. Prints exist per model.'],
       ['History before tracking started', 'Does not exist. Snapshots start from the first refresh in this browser.'],
       ['Automatic daily tracking', 'Off. Will be enabled only after you confirm your monthly credit quota.'],
@@ -383,7 +385,7 @@ const T = {
       estType:(t)=>`Estimate: "${t}" models look strong for you. This is a small sample, not a conclusion.`,
       noModelsIns:'Not enough models to find patterns yet.',
       basis:'Every insight is based on data the API returned. "Estimate" labels are hypotheses and not guaranteed.',
-      gap:(D,S)=>`Profile downloads (${D}) are ${S} higher than the sum of models currently returned by the API. The difference may include historical activity from models later removed or deleted from MakerWorld, which no longer appear in the current list.`,
+      gap:(D,S)=>`Profile downloads (${D}) are ${S} higher than the sum of models the API currently returns. The API does not explain the gap; removed models are only a possible, unverified explanation.`,
       prints:(r)=>`Prints per download across listed models: ${r}%.`
     },
     manual:{ h:'Manual data, trend ideas and backup', intro:'Models you add by hand are stored in this browser only. They are not fetched from MakerWorld and are not part of the API calculations.',
@@ -525,7 +527,8 @@ function renderOverview(){
   const rows = [['likes', 'likes_received'], ['downloads', 'downloads_received'], ['boosts', 'boosts_received'], ['collections', 'collections_received']];
   $('recon').innerHTML = `<div class="table-wrap"><table><tr><th>${esc(t.metricH)}</th><th class="n">${esc(t.profileH)}</th><th class="n">${esc(t.sumH)}</th><th class="n">${esc(t.gapH)}</th></tr>` +
     rows.map(([mk, pk]) => { const pv = num(p[pk]), sv = sum(mk); return `<tr><td>${esc(t.m[mk])}</td><td class="n">${fmt(pv)}</td><td class="n">${fmt(sv)}</td><td class="n">${fmt(pv - sv)}</td></tr>`; }).join('') +
-    `</table></div><div class="foot-note">${esc(t.gapNote)} ${calcBadge()}</div>`;
+    `</table></div><div class="foot-note">${esc(t.gapNote)} ${calcBadge()}</div>` +
+    `<div class="insight est"><b>${esc(t.scopeH)}</b><br>${esc(t.scopeBody)}</div>`;
 }
 
 /* ---------- models grid ---------- */
