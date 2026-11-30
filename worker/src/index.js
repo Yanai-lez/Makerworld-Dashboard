@@ -16,7 +16,7 @@ const TEXT = ['uid', 'handle', 'name', 'url', 'avatar', 'banner', 'bio', 'create
 
 // Verified model fields (api.sh /user/models docs). Anything else is dropped.
 const MODEL_NUMERIC = ['likes', 'collections', 'downloads', 'prints', 'comments', 'boosts'];
-const MODEL_TEXT = ['id', 'title', 'slug', 'url', 'cover', 'type', 'license', 'created_at'];
+const MODEL_TEXT = ['title', 'slug', 'url', 'cover', 'type', 'license', 'created_at'];
 const MODEL_FLAGS = ['featured', 'exclusive', 'official', 'printable', 'contest'];
 
 function corsHeaders(origin, allowed) {
@@ -59,7 +59,8 @@ function pickProfile(data) {
 }
 
 function pickModel(m) {
-  const out = {};
+  // api.sh returns model ids as numbers (e.g. 40146), so convert to string.
+  const out = { id: m?.id != null ? String(m.id) : null };
   for (const k of MODEL_NUMERIC) {
     const v = m?.[k];
     out[k] = typeof v === 'number' && Number.isFinite(v) ? v : null;
@@ -166,7 +167,8 @@ async function fetchAllModelsOfType(env, user, type) {
 
 async function getModels(env, ctx, user, force) {
   const cache = caches.default;
-  const cacheKey = new Request('https://cache.local/models/' + encodeURIComponent(user));
+  // v2 key: ignores any stale cached result from the buggy v1 parser.
+  const cacheKey = new Request('https://cache.local/models-v2/' + encodeURIComponent(user));
 
   if (!force) {
     const hit = await cache.match(cacheKey);
@@ -192,6 +194,12 @@ async function getModels(env, ctx, user, force) {
     seen.add(m.id);
     return true;
   });
+
+  // Consistency check: the list must match the API's own per-type totals.
+  const expected = Object.values(byType).reduce((a, b) => a + (b || 0), 0);
+  if (models.length !== expected)
+    return { ok: false, status: 502, error: 'incomplete',
+      message: 'received ' + models.length + ' models but the API reports ' + expected, totals_by_type: byType };
 
   const data = {
     user,
