@@ -942,7 +942,8 @@ async function load(force){
         try {
           const sync = await fetch(WORKER_URL + '/sync', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ profile, models, fetched_at: models.fetched_at || profile.fetched_at })
+            body: JSON.stringify({ profile, models, fetched_at: models.fetched_at || profile.fetched_at,
+              snapshot_id: String(profile.fetched_at || '') + '|' + String(models.fetched_at || '') })
           });
           const result = await sync.json().catch(() => ({}));
           sheetsSyncStatus = result.ok
