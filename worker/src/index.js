@@ -252,10 +252,35 @@ export default {
     const cors = corsHeaders(origin, env.ALLOWED_ORIGINS || 'https://yanai-lez.github.io');
 
     if (request.method === 'OPTIONS') return new Response(null, { headers: cors });
-    if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, cors);
-
     const url = new URL(request.url);
     const route = url.pathname;
+
+    // Google Sheets sync is a separate POST route. Credentials remain Worker secrets.
+    if (route === '/sync') {
+      if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
+      if (!env.SHEETS_WEB_APP_URL || !env.SHEETS_SYNC_TOKEN)
+        return json({ error: 'sheets_not_configured', message: 'Google Sheets sync is not configured on the Worker.' }, 503, cors);
+      let payload;
+      try { payload = await request.json(); }
+      catch { return json({ error: 'bad_json' }, 400, cors); }
+      if (!payload?.profile || !Array.isArray(payload?.models?.models) ||
+          typeof payload.models.total !== 'number' || payload.models.total !== payload.models.models.length)
+        return json({ error: 'invalid_or_incomplete_payload' }, 400, cors);
+      try {
+        const upstream = await fetch(env.SHEETS_WEB_APP_URL, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...payload, token: env.SHEETS_SYNC_TOKEN })
+        });
+        const result = await upstream.json();
+        if (!upstream.ok || result?.ok !== true)
+          return json({ error: 'sheets_write_failed', details: result?.error || 'unknown', status: result?.status || upstream.status }, 502, cors);
+        return json({ ok: true, snapshot_id: result.snapshot_id, models_written: result.models_written }, 200, cors);
+      } catch (err) {
+        return json({ error: 'sheets_unreachable', message: String(err) }, 502, cors);
+      }
+    }
+
+    if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, cors);
     if (route !== '/likes' && route !== '/profile' && route !== '/models')
       return json({ error: 'not_found' }, 404, cors);
 
