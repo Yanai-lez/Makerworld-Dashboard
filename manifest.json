@@ -1,6 +1,6 @@
 {
-  "name": "MakerWorld Dashboard",
-  "short_name": "MW Dashboard",
+  "name": "MakerWorld Analytics",
+  "short_name": "MW Analytics",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#0f1115",

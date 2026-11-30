@@ -7,6 +7,7 @@ const BASE = 'https://api.api.sh/makerworld/v1';
 const PROFILE_CACHE_SECONDS = 600;   // profile: 1 credit per call
 const MODELS_CACHE_SECONDS = 1800;   // model list: 1 credit per page of 20 models
 const PAGE_SIZE = 20;                // documented maximum for /user/models
+const MIN_FORCE_INTERVAL_MS = 120000; // refresh=1 is honoured at most once per 2 min, so visitors cannot burn credits
 const MAX_PAGES_PER_TYPE = 100;      // safety cap: 2000 models per type
 
 // Verified profile fields (api.sh /user docs). Anything else is dropped.
@@ -35,6 +36,14 @@ function json(body, status, cors) {
     status,
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors },
   });
+}
+
+// Decide whether a cached result may be served. A forced refresh only
+// bypasses the cache when the cached copy is older than MIN_FORCE_INTERVAL_MS.
+function usableCache(cached, force) {
+  if (!force) return true;
+  const age = Date.now() - Date.parse(cached?.fetched_at || 0);
+  return !(age >= MIN_FORCE_INTERVAL_MS);
 }
 
 function pickProfile(data) {
@@ -103,9 +112,12 @@ async function getProfile(env, ctx, user, force) {
   const cache = caches.default;
   const cacheKey = new Request('https://cache.local/profile/' + encodeURIComponent(user));
 
-  if (!force) {
+  {
     const hit = await cache.match(cacheKey);
-    if (hit) return { ok: true, cached: true, data: await hit.json() };
+    if (hit) {
+      const cached = await hit.json();
+      if (usableCache(cached, force)) return { ok: true, cached: true, data: cached };
+    }
   }
 
   const up = await upstreamGet(env, '/user', { user });
@@ -120,7 +132,8 @@ async function getProfile(env, ctx, user, force) {
     };
   }
 
-  const data = { ...pickProfile(raw), user, fetched_at: new Date().toISOString(), source: 'api.sh /makerworld/v1/user' };
+  const data = { ...pickProfile(raw), user, credits_used: Number(raw.credits_used) || 1,
+    fetched_at: new Date().toISOString(), source: 'api.sh /makerworld/v1/user' };
   ctx.waitUntil(cache.put(cacheKey, new Response(JSON.stringify(data), {
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=' + PROFILE_CACHE_SECONDS },
   })));
@@ -170,9 +183,12 @@ async function getModels(env, ctx, user, force) {
   // v2 key: ignores any stale cached result from the buggy v1 parser.
   const cacheKey = new Request('https://cache.local/models-v2/' + encodeURIComponent(user));
 
-  if (!force) {
+  {
     const hit = await cache.match(cacheKey);
-    if (hit) return { ok: true, cached: true, data: await hit.json() };
+    if (hit) {
+      const cached = await hit.json();
+      if (usableCache(cached, force)) return { ok: true, cached: true, data: cached };
+    }
   }
 
   const byType = {};

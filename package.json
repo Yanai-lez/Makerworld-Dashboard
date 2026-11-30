@@ -1,0 +1,13 @@
+{
+  "name": "makerworld-analytics",
+  "private": true,
+  "type": "module",
+  "description": "MakerWorld Analytics: static GitHub Pages dashboard plus a Cloudflare Worker proxy for api.sh",
+  "scripts": {
+    "test": "node tests/worker.test.mjs && node tests/page.test.mjs",
+    "check": "node --check worker/src/index.js"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.3"
+  }
+}

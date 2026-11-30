@@ -4,7 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0f1115">
-<title>MakerWorld Creator Analytics</title>
+<title>MakerWorld Analytics</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
 :root{--bg:#0f1115;--card:#181b22;--card2:#0c0e12;--line:#2a2e38;--txt:#e8eaf0;--muted:#8a90a0;--acc:#4fd1c5;--acc2:#f6ad55;--bad:#fc8181}
 *{box-sizing:border-box}
@@ -104,10 +106,10 @@ svg.chart{width:100%;height:auto;display:block}
     <div class="card">
       <h2 id="hModels"></h2>
       <div class="controls">
-        <input id="q" type="search" oninput="renderModelGrid()">
-        <select id="fType" onchange="renderModelGrid()"></select>
-        <select id="fFlag" onchange="renderModelGrid()"></select>
-        <select id="fSort" onchange="renderModelGrid()"></select>
+        <input id="q" type="search" aria-label="Search models" oninput="renderModelGrid()">
+        <select id="fType" aria-label="Model type" onchange="renderModelGrid()"></select>
+        <select id="fFlag" aria-label="Model flag" onchange="renderModelGrid()"></select>
+        <select id="fSort" aria-label="Sort models" onchange="renderModelGrid()"></select>
       </div>
       <div class="meta" id="modelCount"></div>
       <div id="modelGrid"></div>
@@ -183,7 +185,7 @@ const MAX_SNAPS = 400;
 
 const T = {
   he: {
-    title:'אנליטיקס יוצר ל-MakerWorld', sub:'נתונים מ-API.SH, בלי עיגול. "מאומת" = שדה מה-API. "מחושב" = חישוב שלי על הנתונים. "הערכה" = השערה שאינה מוכחת.',
+    title:'MakerWorld Analytics', sub:'נתונים מ-API.SH, בלי עיגול. "מאומת" = שדה מה-API. "מחושב" = חישוב שלי על הנתונים. "הערכה" = השערה שאינה מוכחת.',
     lang:'English', refresh:'רענן נתונים', busy:'טוען נתונים…', never:'טרם נטען', updated:'עודכן: ',
     refreshNote:'רענון טוען את הפרופיל ואת כל עמודי המודלים. כל עמוד של 20 מודלים עולה קרדיט אחד ב-API.SH.',
     cached:'מוצג מזיכרון זמני (עד 10-30 דקות).', credits:'קרדיטים בקריאה האחרונה: ',
@@ -233,7 +235,7 @@ const T = {
     sel:{ a:'מודל א׳', b:'מודל ב׳', none:'—' }
   },
   en: {
-    title:'MakerWorld Creator Analytics', sub:'Data from API.SH, unrounded. "Verified" = API field. "Calculated" = my math on that data. "Estimate" = a guess, not proven.',
+    title:'MakerWorld Analytics', sub:'Data from API.SH, unrounded. "Verified" = API field. "Calculated" = my math on that data. "Estimate" = a guess, not proven.',
     lang:'עברית', refresh:'Refresh data', busy:'Loading data…', never:'Not loaded yet', updated:'Updated: ',
     refreshNote:'Refresh loads the profile and every page of models. Each page of 20 models costs 1 API.SH credit.',
     cached:'Showing cached data (10–30 min old).', credits:'Credits used on last refresh: ',
@@ -340,9 +342,11 @@ function applyStatic(){
   $('hInsights').textContent = t.hInsights; $('hUnavail').textContent = t.hUnavail;
   $('q').placeholder = lang === 'he' ? 'חיפוש לפי שם, תגית או יוצר' : 'Search by title, tag or creator';
   const opts = (obj) => Object.entries(obj).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('');
-  $('fType').innerHTML = opts(t.fType);
-  $('fFlag').innerHTML = opts(t.fFlag);
-  $('fSort').innerHTML = opts(t.fSort);
+  // rebuild option labels for the current language but keep the user's selection
+  const keep = (id, obj) => { const el = $(id), v = el.value; el.innerHTML = opts(obj); if (v) el.value = v; };
+  keep('fType', t.fType);
+  keep('fFlag', t.fFlag);
+  keep('fSort', t.fSort);
   $('unavail').innerHTML = t.unavail.map(([h, d]) => `<li><div><b>${esc(h)}</b><small>${esc(d)}</small></div></li>`).join('');
 }
 
@@ -461,10 +465,11 @@ function renderAnalytics(){
   }).join('');
 
   const opts = M.map(x => `<option value="${esc(x.id)}">${esc(x.title || x.id)}</option>`).join('');
+  // comparison selects are rebuilt each render; keep the chosen models
   const aSel = $('mcA')?.value, bSel = $('mcB')?.value;
   $('modelCompare').innerHTML = `<div class="controls" style="grid-template-columns:1fr 1fr">
-      <select id="mcA" onchange="renderAnalytics()">${opts}</select>
-      <select id="mcB" onchange="renderAnalytics()">${opts}</select></div>
+      <select id="mcA" aria-label="${esc(t.sel.a)}" onchange="renderAnalytics()">${opts}</select>
+      <select id="mcB" aria-label="${esc(t.sel.b)}" onchange="renderAnalytics()">${opts}</select></div>
     <div id="mcOut"></div>`;
   if (aSel) $('mcA').value = aSel; if (bSel) $('mcB').value = bSel;
   const a = M.find(x => x.id === $('mcA').value), b = M.find(x => x.id === $('mcB').value);
@@ -480,7 +485,6 @@ function renderAnalytics(){
   const dl = M.map(x => num(x.downloads));
   const med = median(dl);
   const groupStats = (items) => ({ n: items.length, dl: avg(items.map(x => num(x.downloads))), lk: avg(items.map(x => num(x.likes))) });
-  const fmtG = (g) => `${g.n} · ${g.dl === null ? '—' : fmt(Math.round(g.dl))} · ${g.lk === null ? '—' : fmt(Math.round(g.lk))}`;
 
   const tagMap = {};
   M.forEach(x => (x.tags || []).forEach(tg => { (tagMap[tg] = tagMap[tg] || []).push(x); }));
@@ -774,7 +778,7 @@ function renderAll(){
   renderRecon();
   const when = profile?.fetched_at || models?.fetched_at;
   $('meta').innerHTML = esc(when ? t.updated + new Date(when).toLocaleString(loc()) : t.never) +
-    (models?.credits_used ? '<br>' + esc(t.credits) + models.credits_used : '') +
+    '<br>' + esc(t.credits) + fmt(lastCredits) +
     ((profile?.cached || models?.cached) ? '<br>' + esc(t.cached) : '') +
     '<br>' + esc(t.refreshNote);
 }
@@ -786,6 +790,7 @@ async function getJson(path, force){
   return { ok: res.ok && !data.error, data, status: res.status };
 }
 
+let lastCredits = 0;
 async function load(force){
   const t = T[lang];
   $('err').classList.remove('show');
@@ -801,9 +806,12 @@ async function load(force){
       else profile = p.data;
       if (!m.ok) showError(m.data.error, m.data.message);
       else models = m.data;
+      // credits actually spent by this refresh (cached answers cost nothing)
+      lastCredits = (p.ok && !p.data.cached ? (p.data.credits_used || 0) : 0) +
+                    (m.ok && !m.data.cached ? (m.data.credits_used || 0) : 0);
       if (p.ok && m.ok) {
         saveSnap(profile, models);
-        localStorage.setItem('mw_analytics_last', JSON.stringify({ profile, models }));
+        try { localStorage.setItem('mw_analytics_last', JSON.stringify({ profile, models })); } catch {}
       }
     } catch (e) {
       showError('upstream_unreachable', String(e));
