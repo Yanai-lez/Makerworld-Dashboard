@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f1115">
+<title>MakerWorld Creator Analytics</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--line:#2a2e38;--txt:#e8eaf0;--muted:#8a90a0;--acc:#4fd1c5;--acc2:#f6ad55;--bad:#fc8181}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif;background:radial-gradient(circle at top,#15303a 0%,var(--bg) 50%);color:var(--txt);min-height:100vh;padding:16px 14px 48px}
+.wrap{max-width:720px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap}
+h1{font-size:1.25rem;margin:0}
+h2{font-size:1rem;color:var(--acc);margin:0 0 12px}
+.sub{color:var(--muted);font-size:.85rem;margin:0 0 16px}
+.lang{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;font:inherit;font-size:.85rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}
+@media(min-width:560px){.kpis{grid-template-columns:repeat(4,1fr)}}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.kpi .l{color:var(--muted);font-size:.78rem}
+.kpi .v{font-size:1.45rem;font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums;margin-top:4px;word-break:break-all}
+.bar-row{display:grid;grid-template-columns:96px 1fr 70px;gap:8px;align-items:center;margin:8px 0;font-size:.85rem}
+.bar-track{background:#0c0e12;border-radius:6px;height:12px;overflow:hidden}
+.bar{height:100%;background:linear-gradient(90deg,var(--acc),#38b2ac);border-radius:6px;min-width:2px}
+.bar-val{text-align:left;font-variant-numeric:tabular-nums;font-weight:600}
+.insight{background:#1f232c;border-inline-start:3px solid var(--acc2);padding:10px 12px;border-radius:8px;margin:8px 0;font-size:.9rem;line-height:1.5}
+.tag{display:inline-block;font-size:.7rem;border-radius:20px;padding:2px 8px;margin-inline-start:6px;vertical-align:middle}
+.tag.fact{background:#12372f;color:var(--acc)}
+.tag.est{background:#3a2c12;color:var(--acc2)}
+.models{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media(min-width:560px){.models{grid-template-columns:repeat(3,1fr)}}
+.model{background:#0c0e12;border:1px solid var(--line);border-radius:12px;overflow:hidden;text-decoration:none;color:var(--txt);display:block}
+.model img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:#1f232c}
+.model .t{padding:8px 10px;font-size:.85rem;line-height:1.3;min-height:44px}
+.ex{display:inline-block;font-size:.7rem;background:#3a2c12;color:var(--acc2);border-radius:10px;padding:1px 6px;margin-top:4px}
+.unavail{list-style:none;padding:0;margin:0}
+.unavail li{padding:9px 0;border-bottom:1px solid var(--line);font-size:.9rem}
+.unavail li:last-child{border-bottom:0}
+.unavail small{display:block;color:var(--muted);font-size:.8rem;margin-top:3px}
+.error{display:none;background:#2a1718;border:1px solid #5a2a2d;color:var(--bad);border-radius:12px;padding:12px;font-size:.9rem;margin-bottom:14px}
+.error.show{display:block}
+.spinner{display:none;margin:0 auto 10px;width:26px;height:26px;border:3px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:spin .8s linear infinite}
+.loading .spinner{display:block}
+@keyframes spin{to{transform:rotate(360deg)}}
+button.refresh{width:100%;background:var(--acc);color:#06201d;border:0;border-radius:12px;padding:14px;font:inherit;font-weight:700;font-size:1rem;cursor:pointer;margin-bottom:8px}
+button.refresh:disabled{opacity:.5}
+.meta{color:var(--muted);font-size:.8rem;text-align:center;margin:6px 0 16px;line-height:1.6}
+.empty{color:var(--muted);font-size:.9rem;text-align:center;padding:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="title">MakerWorld Creator Analytics</h1>
+    <button class="lang" id="langBtn" type="button">English</button>
+  </header>
+  <p class="sub" id="subtitle"></p>
+
+  <div class="error" id="err"></div>
+
+  <div class="spinner" id="spinner"></div>
+  <button class="refresh" id="refreshBtn" type="button">Refresh</button>
+  <div class="meta" id="meta"></div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="card">
+    <h2 id="hCompare"></h2>
+    <div id="compare"></div>
+  </div>
+
+  <div class="card">
+    <h2 id="hInsights"></h2>
+    <div id="insights"></div>
+  </div>
+
+  <div class="card">
+    <h2 id="hModels"></h2>
+    <div id="models"></div>
+  </div>
+
+  <div class="card">
+    <h2 id="hUnavail"></h2>
+    <ul class="unavail" id="unavail"></ul>
+  </div>
+</div>
+
+<script>
+// Worker URL (same Worker as likes/). Replace after deploy.
+const WORKER_URL = 'https://REPLACE-ME.workers.dev';
+
+const T = {
+  he: {
+    title:'אנליטיקס יוצר ל-MakerWorld', sub:'נתונים מאומתים מ-API.SH. מספרים מדויקים, ללא עיגול.',
+    btn:'רענן', busy:'מרענן…', lang:'English', updated:'עודכן לאחרונה: ', never:'טרם נטען',
+    cached:'מוצג מזיכרון זמני (עד 10 דקות).', fact:'נתון מאומת', est:'הערכה',
+    kpi:{ followers:'עוקבים', likes:'לייקים שהתקבלו', downloads:'הורדות שהתקבלו', boosts:'Boosts שהתקבלו',
+      collections:'אוספים שהתקבלו', following:'עוקב אחרי', level:'רמה', showcase:'מודלים מוצגים' },
+    hCompare:'השוואת מדדי הפרופיל', hInsights:'תובנות', hModels:'מודלים מוצגים בפרופיל',
+    hUnavail:'מה לא זמין כרגע', noModels:'אין מודלים מוצגים.', exclusive:'בלעדי',
+    cmp:{ followers:'עוקבים', likes_received:'לייקים', downloads_received:'הורדות', boosts_received:'Boosts', collections_received:'אוספים' },
+    ins:{
+      dlPerLike:(r)=>`יש ${r} הורדות לכל לייק. ככל שהערך גבוה יותר, המודלים שלך נמצאים בשימוש יותר ולא רק נשמרים כלייק.`,
+      boostPer100:(r)=>`יש ${r} Boosts לכל 100 הורדות. זה מדד למודלים שהקהילה ממליצה עליהם.`,
+      followRatio:(r)=>`יש ${r} עוקבים לכל אחד שאתה עוקב אחריו.`,
+      exclusive:(n,t)=>`${n} מתוך ${t} מודלים מוצגים מסומנים כבלעדיים.`,
+      noShowcase:'אין מודלים מוצגים, ולכן אין נתונים לכל מודל.',
+      noDownloads:'אין עדיין הורדות שהתקבלו, ולכן לא ניתן לחשב יחסים.',
+      basis:'מבוסס רק על הנתונים שה-API מחזיר.'
+    },
+    unavail:[
+      ['לייקים והורדות לכל מודל', 'ה-API מחזיר רק id, כותרת, קישור, תמונה ובלעדיות למודלים המוצגים. נתוני ביצועים לכל מודל לא מאומתים.'],
+      ['הדפסות (prints)', 'לא מופיע בשדות התיעוד של פרופיל המשתמש.'],
+      ['תאריכי פרסום של מודלים', 'לא מופיעים בשדות המאומתים.'],
+      ['מעקב היסטורי וצמיחה יומית/שבועית', 'לא מופעל. ייבנה רק אחרי שאישור קרדיטים מאפשר קריאות מתוזמנות.'],
+      ['המלצות לתוכן על בסיס ביצועים', 'דורש נתוני ביצועים לכל מודל, שאינם זמינים כרגע. לא מוצגות המלצות שאינן מבוססות נתונים.']
+    ],
+    errs:{ config:'חסר מפתח API בשרת.', auth:'השירות דחה את המפתח.', rate_limited:'הגעת למגבלת הקריאות. נסה שוב מאוחר יותר.',
+      field_missing:'השדה likes_received לא נמצא בתשובה.', bad_json:'התשובה מהשירות לא תקינה.',
+      upstream_unreachable:'לא הצלחתי להגיע לשירות.', upstream_error:'השירות החזיר שגיאה.', default:'משהו השתבש. נסה שוב.' }
+  },
+  en: {
+    title:'MakerWorld Creator Analytics', sub:'Verified API.SH data. Exact numbers, not rounded.',
+    btn:'Refresh', busy:'Refreshing…', lang:'עברית', updated:'Last updated: ', never:'Not loaded yet',
+    cached:'Showing cached data (up to 10 min old).', fact:'Verified', est:'Estimate',
+    kpi:{ followers:'Followers', likes:'Likes received', downloads:'Downloads received', boosts:'Boosts received',
+      collections:'Collections received', following:'Following', level:'Level', showcase:'Showcased models' },
+    hCompare:'Profile metrics comparison', hInsights:'Insights', hModels:'Showcased models',
+    hUnavail:'Not available right now', noModels:'No showcased models.', exclusive:'Exclusive',
+    cmp:{ followers:'Followers', likes_received:'Likes', downloads_received:'Downloads', boosts_received:'Boosts', collections_received:'Collections' },
+    ins:{
+      dlPerLike:(r)=>`${r} downloads per like. A higher number means your models get used, not only liked.`,
+      boostPer100:(r)=>`${r} boosts per 100 downloads. This shows how often the community recommends your models.`,
+      followRatio:(r)=>`${r} followers for every account you follow.`,
+      exclusive:(n,t)=>`${n} of ${t} showcased models are marked exclusive.`,
+      noShowcase:'No showcased models, so there is no per-model data.',
+      noDownloads:'No downloads received yet, so ratios cannot be calculated.',
+      basis:'Based only on the data the API returns.'
+    },
+    unavail:[
+      ['Likes and downloads per model', 'The API returns only id, title, URL, cover and exclusive flag for showcased models. Per-model performance is not verified.'],
+      ['Prints', 'Not listed in the verified profile fields.'],
+      ['Model publication dates', 'Not in the verified fields.'],
+      ['Historical tracking and daily/weekly growth', 'Not enabled. Will be built only after the credit quota is confirmed.'],
+      ['Content recommendations based on performance', 'Needs per-model performance data, which is not available. No unsupported recommendations are shown.']
+    ],
+    errs:{ config:'Server is missing the API key.', auth:'The service rejected the key.', rate_limited:'Rate limit reached. Try again later.',
+      field_missing:'likes_received was not found in the response.', bad_json:'The service returned invalid data.',
+      upstream_unreachable:'Could not reach the service.', upstream_error:'The service returned an error.', default:'Something went wrong. Try again.' }
+  }
+};
+
+let lang = localStorage.getItem('mw_analytics_lang') || 'he';
+let profile = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const loc = () => lang === 'he' ? 'he-IL' : 'en-US';
+const fmt = n => (typeof n === 'number' ? n.toLocaleString(loc()) : '—');
+const safeUrl = u => /^https:\/\//i.test(String(u || '')) ? u : '#';
+
+function applyStatic(){
+  const t = T[lang];
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === 'he' ? 'rtl' : 'ltr';
+  document.title = t.title;
+  $('title').textContent = t.title;
+  $('subtitle').textContent = t.sub;
+  $('langBtn').textContent = t.lang;
+  $('refreshBtn').textContent = t.btn;
+  $('hCompare').textContent = t.hCompare;
+  $('hInsights').textContent = t.hInsights;
+  $('hModels').textContent = t.hModels;
+  $('hUnavail').textContent = t.hUnavail;
+}
+
+function showError(code, detail){
+  const t = T[lang];
+  $('err').textContent = (t.errs[code] || t.errs.default) + (detail ? ' (' + detail + ')' : '');
+  $('err').classList.add('show');
+}
+
+function renderKpis(p){
+  const t = T[lang].kpi;
+  const cards = [
+    [t.followers, p.followers], [t.likes, p.likes_received], [t.downloads, p.downloads_received],
+    [t.boosts, p.boosts_received], [t.collections, p.collections_received], [t.following, p.following],
+    [t.level, p.level], [t.showcase, p.showcase_models.length]
+  ];
+  $('kpis').innerHTML = cards.map(([l, v]) =>
+    `<div class="kpi"><div class="l">${esc(l)}</div><div class="v">${fmt(v)}</div></div>`).join('');
+}
+
+function renderCompare(p){
+  const keys = ['followers','likes_received','downloads_received','boosts_received','collections_received'];
+  const cmp = T[lang].cmp;
+  const max = Math.max(1, ...keys.map(k => p[k] || 0));
+  $('compare').innerHTML = keys.map(k => {
+    const v = p[k] || 0;
+    const w = (v / max * 100).toFixed(1);
+    return `<div class="bar-row"><span>${esc(cmp[k])}</span>
+      <div class="bar-track"><div class="bar" style="width:${w}%"></div></div>
+      <span class="bar-val">${fmt(p[k])}</span></div>`;
+  }).join('');
+}
+
+function renderInsights(p){
+  const t = T[lang];
+  const out = [];
+  const likes = p.likes_received || 0, dl = p.downloads_received || 0, boosts = p.boosts_received || 0;
+  const shown = p.showcase_models;
+  if (dl > 0 && likes > 0)
+    out.push(t.ins.dlPerLike((dl / likes).toFixed(2)));
+  else if (dl === 0)
+    out.push(t.ins.noDownloads);
+  if (dl > 0) out.push(t.ins.boostPer100((boosts / dl * 100).toFixed(2)));
+  if (p.following > 0) out.push(t.ins.followRatio((p.followers / p.following).toFixed(2)));
+  if (shown.length) {
+    const ex = shown.filter(m => m.exclusive === true).length;
+    out.push(t.ins.exclusive(ex, shown.length));
+  } else out.push(t.ins.noShowcase);
+
+  $('insights').innerHTML = out.map(s =>
+    `<div class="insight">${esc(s)} <span class="tag fact">${esc(t.fact)}</span></div>`).join('') +
+    `<div class="meta" style="text-align:start">${esc(t.ins.basis)}</div>`;
+}
+
+function renderModels(p){
+  const t = T[lang];
+  const list = p.showcase_models;
+  if (!list.length) { $('models').innerHTML = `<div class="empty">${esc(t.noModels)}</div>`; return; }
+  $('models').innerHTML = '<div class="models">' + list.map(m => `
+    <a class="model" href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener noreferrer">
+      <img src="${esc(safeUrl(m.cover))}" alt="${esc(m.title)}" loading="lazy" referrerpolicy="no-referrer"
+        onerror="this.style.visibility='hidden'">
+      <div class="t">${esc(m.title || '—')}
+        ${m.exclusive === true ? `<br><span class="ex">${esc(t.exclusive)}</span>` : ''}</div>
+    </a>`).join('') + '</div>';
+}
+
+function renderUnavail(){
+  $('unavail').innerHTML = T[lang].unavail.map(([h, d]) =>
+    `<li><b>${esc(h)}</b><small>${esc(d)}</small></li>`).join('');
+}
+
+function renderAll(){
+  applyStatic();
+  renderUnavail();
+  if (!profile) return;
+  renderKpis(profile);
+  renderCompare(profile);
+  renderInsights(profile);
+  renderModels(profile);
+  $('meta').textContent = (profile.fetched_at
+    ? T[lang].updated + new Date(profile.fetched_at).toLocaleString(loc())
+    : T[lang].never) + (profile.cached ? ' · ' + T[lang].cached : '');
+}
+
+async function load(force){
+  const t = T[lang];
+  $('err').classList.remove('show');
+  $('spinner').style.display = 'block';
+  $('refreshBtn').disabled = true; $('refreshBtn').textContent = t.busy;
+
+  if (WORKER_URL.includes('REPLACE-ME')) {
+    showError('config', 'WORKER_URL not set in analytics/index.html');
+  } else {
+    try {
+      const res = await fetch(WORKER_URL + '/profile' + (force ? '?refresh=1' : ''));
+      const data = await res.json().catch(() => ({ error: 'bad_json' }));
+      if (!res.ok || data.error) {
+        showError(data.error || 'default', data.message);
+      } else {
+        profile = data;
+        localStorage.setItem('mw_analytics_last', JSON.stringify(data));
+      }
+    } catch (e) {
+      showError('upstream_unreachable', String(e));
+    }
+  }
+
+  $('spinner').style.display = 'none';
+  $('refreshBtn').disabled = false; $('refreshBtn').textContent = T[lang].btn;
+  renderAll();
+}
+
+$('refreshBtn').onclick = () => load(true);
+$('langBtn').onclick = () => {
+  lang = lang === 'he' ? 'en' : 'he';
+  localStorage.setItem('mw_analytics_lang', lang);
+  renderAll();
+};
+
+try { profile = JSON.parse(localStorage.getItem('mw_analytics_last') || 'null'); } catch { profile = null; }
+renderAll();
+load(false);
+</script>
+</body>
+</html>
