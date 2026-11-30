@@ -297,7 +297,7 @@ const T = {
     noSnap:'עדיין אין מספיק צילומים. כל רענון שומר צילום בדפדפן הזה. מגמות יופיעו אחרי לפחות 2 רענונים.',
     snapNote:'הצילומים נשמרים בדפדפן הזה בלבד ולא מסונכרנים בין מכשירים.',
     growthCols:['מדד','עכשיו','לפני יום','לפני שבוע','לפני חודש'], chartLegend:['לייקים','הורדות','עוקבים'],
-    gapNote:'פער = פרופיל פחות סכום המודלים הרשומים. ה-API לא מסביר את הפער, ולכן לא מוצגת לו סיבה.',
+    gapNote:'הפרופיל מציג מדדים מצטברים של היוצר, ואילו /user/models מחזיר את המודלים שפורסמו. ה-API לא מבטיח שסכומי המודלים יהיו זהים למדדי הפרופיל. לכן הפער אינו בהכרח טעות בחישוב, ואין מספיק מידע לקבוע מה מקורו.',
     metricH:'מדד', profileH:'פרופיל', sumH:'סכום מודלים', gapH:'פער',
     unavail:[
       ['תצוגות (views)', 'לא מופיע בשדות המאומתים של ה-API.'],
@@ -359,7 +359,7 @@ const T = {
     noSnap:'Not enough snapshots yet. Each refresh saves one in this browser. Trends appear after at least 2 refreshes.',
     snapNote:'Snapshots are stored in this browser only and do not sync between devices.',
     growthCols:['Metric','Now','1 day ago','1 week ago','1 month ago'], chartLegend:['Likes','Downloads','Followers'],
-    gapNote:'Gap = profile minus the sum of listed models. The API docs do not explain the gap, so no cause is shown.',
+    gapNote:'The profile endpoint reports creator-level aggregate metrics, while /user/models returns published models. The API does not guarantee that model totals equal profile metrics. The difference is not necessarily a calculation error, and the available data does not identify its exact cause.',
     metricH:'Metric', profileH:'Profile', sumH:'Sum of models', gapH:'Gap',
     unavail:[
       ['Views', 'Not in the verified API fields.'],
