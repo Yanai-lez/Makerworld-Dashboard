@@ -283,7 +283,7 @@ const T = {
     hTop:'מובילים', hCompareModels:'השוואת שני מודלים', hPatterns:'דפוסים בין המודלים',
     hGrowth:'צמיחה לפי צילומים שמורים', hTopChart:'10 המודלים המובילים בהורדות',
     hInsights:'תובנות והמלצות', hUnavail:'מה לא זמין כרגע',
-    kpi:{ followers:'עוקבים', following:'עוקב אחרי', likes:'לייקים', downloads:'הורדות', boosts:'Boosts', collections:'אוספים', level:'רמה', models:'מודלים' },
+    kpi:{ followers:'עוקבים', following:'עוקב אחרי', likes:'לייקים', downloads:'הורדות', prints:'הדפסות', boosts:'Boosts', collections:'אוספים', level:'רמה', models:'מודלים' },
     cmp:{ followers:'עוקבים', likes_received:'לייקים', downloads_received:'הורדות', boosts_received:'Boosts', collections_received:'אוספים' },
     fType:{ all:'כל הסוגים', '3d':'תלת-מימד', '2d':'לייזר / חיתוך' },
     fFlag:{ all:'כל המודלים', exclusive:'בלעדיים', featured:'מודגשים', official:'רשמיים', printable:'ניתנים להדפסה', contest:'בתחרות' },
@@ -346,7 +346,7 @@ const T = {
     hTop:'Top models', hCompareModels:'Compare two models', hPatterns:'Patterns across models',
     hGrowth:'Growth from saved snapshots', hTopChart:'Top 10 models by downloads',
     hInsights:'Insights and recommendations', hUnavail:'Not available right now',
-    kpi:{ followers:'Followers', following:'Following', likes:'Likes', downloads:'Downloads', boosts:'Boosts', collections:'Collections', level:'Level', models:'Models' },
+    kpi:{ followers:'Followers', following:'Following', likes:'Likes', downloads:'Downloads', prints:'Prints', boosts:'Boosts', collections:'Collections', level:'Level', models:'Models' },
     cmp:{ followers:'Followers', likes_received:'Likes', downloads_received:'Downloads', boosts_received:'Boosts', collections_received:'Collections' },
     fType:{ all:'All types', '3d':'3D', '2d':'Laser / cutting' },
     fFlag:{ all:'All models', exclusive:'Exclusive', featured:'Featured', official:'Official', printable:'Printable', contest:'In contest' },
@@ -505,12 +505,19 @@ function renderOverview(){
     $('compare').innerHTML = ''; $('recon').innerHTML = ''; return;
   }
   const p = profile, k = t.kpi;
+  // MakerWorld's profile overview shows the sum of published-model activity.
+  // Calculate downloads and prints from the complete, pagination-verified model list
+  // instead of using the separate /user downloads_received field.
+  const modelTotal = key => models ? models.models.reduce((sum, model) => sum + num(model[key]), 0) : null;
+  const modelDownloads = modelTotal('downloads');
+  const modelPrints = modelTotal('prints');
   // Prefer the profile's direct level; fall back to the same creator level
   // exposed on the user's published models. Never hardcode a level.
   const currentLevel = typeof p.level === 'number' ? p.level
     : (typeof models?.creator_level === 'number' ? models.creator_level : null);
   const cards = [
-    [k.followers, p.followers], [k.following, p.following], [k.likes, p.likes_received], [k.downloads, p.downloads_received],
+    [k.followers, p.followers], [k.following, p.following], [k.likes, p.likes_received],
+    [k.downloads, modelDownloads], [k.prints, modelPrints],
     [k.boosts, p.boosts_received], [k.collections, p.collections_received], [k.level, currentLevel], [k.models, models ? models.total : null]
   ];
   $('kpis').innerHTML = cards.map(([l, v]) => {
