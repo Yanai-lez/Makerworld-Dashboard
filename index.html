@@ -764,7 +764,7 @@ function renderInsights(){
     const overall = avg(M.map(x => x.downloads)) ?? 0;
     const bestTag = [...tagAvg].sort((a, b) => b.dl - a.dl)[0];
     if (bestTag && bestTag.dl > overall) out.push({ s: t.ins.tagBest(bestTag.tg, bestTag.n, fmt(Math.round(bestTag.dl))), data: true });
-    const typeAvg = ['3d','2d'].map(tp => ({ tp, n: M.filter(x => x.type === tp).length, dl: avg(M.filter(x => x.type === tp).map(x => x.downloads)) })).filter(r => r.n > 0);
+    const typeAvg = ['3d','2d'].map(tp => ({ tp, n: M.filter(x => x.type === tp).length, dl: avg(M.filter(x => x.type === tp).map(x => x.downloads)) })).filter(r => r.n > 0 && r.dl !== null);
     if (typeAvg.length > 1) {
       const bt = [...typeAvg].sort((a, b) => b.dl - a.dl)[0];
       out.push({ s: t.ins.typeBest(t.fType[bt.tp] || bt.tp, fmt(Math.round(bt.dl))), data: true });
