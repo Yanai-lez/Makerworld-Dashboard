@@ -16,18 +16,21 @@ const mkModels = (n, type, start) => Array.from({ length: n }, (_, i) => ({
 let cfg = { '3d': 27, '2d': 0 };
 let shortPage = false;
 let apiCalls = 0;
+let stampMode = null; // null = api.sh sends no fetched_at/cached; 'cold'/'warm' = it does
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url) => {
   apiCalls++;
   const u = new URL(url);
   if (u.pathname === '/makerworld/v1/user')
-    return new Response(JSON.stringify({ likes_received: 1051, level: null, credits_used: 1 }), { status: 200 });
+    return new Response(JSON.stringify({ likes_received: 1051, level: null, credits_used: 1,
+      ...(stampMode ? { fetched_at: '2026-11-30T08:00:00Z', cached: stampMode === 'warm' } : {}) }), { status: 200 });
   const type = u.searchParams.get('type'), offset = Number(u.searchParams.get('offset'));
   const total = cfg[type];
   const n = Math.max(0, Math.min(20, total - offset));
   let next = offset + 20 < total ? offset + 20 : null;
   if (shortPage && offset === 0) next = 20; // simulate pagination that stops early
-  return new Response(JSON.stringify({ total, models: mkModels(n, type, offset), next_offset: next, credits_used: 1 }), { status: 200 });
+  return new Response(JSON.stringify({ total, models: mkModels(n, type, offset), next_offset: next, credits_used: 1,
+    ...(stampMode ? { fetched_at: offset === 0 ? '2026-11-30T07:00:00Z' : '2026-11-30T09:00:00Z', cached: stampMode === 'warm' && offset === 0 } : {}) }), { status: 200 });
 };
 
 const env = { API_KEY: 'TEST_KEY', ALLOWED_ORIGINS: 'https://yanai-lez.github.io' };
@@ -85,11 +88,31 @@ check('refresh=1 within 2 min does not call api.sh', r.body.cached === true && a
 // refresh after the window does call api.sh
 const old = new Response(JSON.stringify({ total: 27, models: [], fetched_at: new Date(Date.now() - 3 * 60000).toISOString() }));
 store.clear();
-const keyUrl = 'https://cache.local/models-v2/' + encodeURIComponent('@user_3739418793');
+const keyUrl = 'https://cache.local/models-v3/' + encodeURIComponent('@user_3739418793');
 store.set(keyUrl, old);
 apiCalls = 0;
 r = await get('/models?refresh=1');
 check('refresh=1 after 2 min calls api.sh', r.body.cached === false && apiCalls > 0 && r.body.models.length === 27);
+
+// upstream timestamps: pass through only when api.sh sent them; otherwise null (unknown), never the Worker time
+reset(); stampMode = null;
+r = await get('/profile');
+check('profile: upstream_fetched_at is null when api.sh sent none', r.body.upstream_fetched_at === null && r.body.upstream_cached === null);
+check('profile: Worker fetched_at is still set', typeof r.body.fetched_at === 'string' && r.body.fetched_at.length > 10);
+reset();
+r = await get('/models');
+check('models: upstream_fetched_at is null when api.sh sent none', r.body.upstream_fetched_at === null && r.body.upstream_cached === null);
+reset(); stampMode = 'warm';
+r = await get('/profile');
+check('profile: api.sh timestamp and cached flag passed through', r.body.upstream_fetched_at === '2026-11-30T08:00:00Z' && r.body.upstream_cached === true);
+reset();
+r = await get('/models');
+check('models: upstream_fetched_at is the OLDEST page time', r.body.upstream_fetched_at === '2026-11-30T07:00:00Z');
+check('models: upstream_cached true if any page was cached', r.body.upstream_cached === true);
+reset(); stampMode = 'cold';
+r = await get('/models');
+check('models: upstream_cached false when no page was cached', r.body.upstream_cached === false);
+stampMode = null;
 
 globalThis.fetch = realFetch;
 console.log(fails ? `\nworker: ${fails} FAILED` : '\nworker: ALL PASSED');

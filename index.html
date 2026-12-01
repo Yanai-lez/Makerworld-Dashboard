@@ -75,6 +75,7 @@ h3{font-size:.86rem;margin:16px 0 8px;color:var(--muted);font-weight:600;text-tr
 .badge.fact{background:rgba(79,209,197,.14);color:var(--accent)}
 .badge.calc{background:rgba(122,162,247,.14);color:var(--calc)}
 .badge.est{background:rgba(246,173,85,.14);color:var(--warn)}
+.badge.manual{background:rgba(246,173,85,.14);color:var(--warn);border:1px dashed var(--warn)}
 .pill{display:inline-block;font-size:.7rem;background:var(--surface2);border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:2px 8px;margin:2px 4px 2px 0}
 .pill.ok{color:var(--accent);border-color:rgba(79,209,197,.35)}
 .pill.warn{color:var(--warn);border-color:rgba(246,173,85,.35)}
@@ -308,7 +309,9 @@ const T = {
       ['הדפסות ברמת הפרופיל', 'אין שדה prints בפרופיל. הדפסות זמינות לכל מודל בנפרד.'],
       ['מגמות לפני תחילת המעקב', 'לא קיימות. צילומים נשמרים רק מהרגע שבו התחלת לרענן בדפדפן הזה.'],
       ['מעקב אוטומטי יומי', 'כבוי. ייפתח רק אחרי אישור מכסת הקרדיטים החודשית.'],
-      ['פרטי מודל מלאים (תיאור, קבצים)', 'לא נטענים כאן. אפשר להוסיף בהמשך דרך נתיב /model.']
+      ['פרטי מודל מלאים (תיאור, קבצים)', 'לא נטענים כאן. אפשר להוסיף בהמשך דרך נתיב /model.'],
+      ['כלל הספירה של תגובות', 'לא מאומת: לא ידוע אם שדה comments כולל תשובות או רק תגובות של אחרים. נמצאו פערים מול ספירה ידנית. אימות דורש נתיב /model/comments (קריאות בקרדיטים).'],
+      ['זמן דגימה של api.sh', 'מוצג רק אם api.sh מחזיר אותו. אם לא, מוצג "לא ידוע" ולא זמן ה-Worker.']
     ],
     errs:{ config:'חסר מפתח API בשרת.', auth:'השירות דחה את המפתח.', rate_limited:'הגעת למגבלת הקריאות. נסה מאוחר יותר.',
       field_missing:'שדה נדרש לא נמצא בתשובה.', bad_json:'התשובה מהשירות אינה תקינה.', incomplete:'לא הצלחתי לטעון את כל המודלים, לכן לא מוצגת רשימה חלקית. נסה שוב.',
@@ -372,7 +375,9 @@ const T = {
       ['Prints at profile level', 'The profile has no prints field. Prints exist per model.'],
       ['History before tracking started', 'Does not exist. Snapshots start from the first refresh in this browser.'],
       ['Automatic daily tracking', 'Off. Will be enabled only after you confirm your monthly credit quota.'],
-      ['Full model details (description, files)', 'Not loaded here. Could be added later via the /model endpoint.']
+      ['Full model details (description, files)', 'Not loaded here. Could be added later via the /model endpoint.'],
+      ['Comment counting rule', 'Unverified: it is not known whether the comments field includes replies or only comments by others. Mismatches were found against manual counts. Verifying needs the /model/comments endpoint (costs credits).'],
+      ['api.sh sampling time', 'Shown only if api.sh returns it. Otherwise "unknown" is shown, not the Worker time.']
     ],
     errs:{ config:'Server is missing the API key.', auth:'The service rejected the key.', rate_limited:'Rate limit reached. Try again later.',
       field_missing:'A required field was not in the response.', bad_json:'The service returned invalid data.', incomplete:'Could not load every model, so no partial list is shown. Try again.',
@@ -404,9 +409,14 @@ const T = {
   }
 };
 
-let lang = localStorage.getItem('mw_analytics_lang') || 'he';
+// Storage can throw (blocked, private mode, full): every access goes through these helpers.
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
+const lsDel = k => { try { localStorage.removeItem(k); return true; } catch { return false; } };
+let lang = lsGet('mw_analytics_lang') || 'he';
 let profile = null;
 let models = null;
+const fromStorage = { profile: false, models: false }; // true while showing a copy saved in this browser, not fresh Worker data
 let lastCredits = 0;
 let view = 'overview';
 const $ = id => document.getElementById(id);
@@ -417,11 +427,16 @@ const fmtDate = s => { const d = new Date(s); return isNaN(d) ? '—' : d.toLoca
 const safeUrl = u => /^https:\/\//i.test(String(u || '')) ? u : '#';
 const avg = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
 const median = arr => { if (!arr.length) return null; const s = [...arr].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
-const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : 0); // ONLY for sorting/bar widths; never for totals
+const isNum = v => typeof v === 'number' && Number.isFinite(v);
+// Known values only: null / undefined / NaN are "unknown", never silently 0. A genuine 0 is kept.
+const vals = (list, key) => list.map(x => x[key]).filter(isNum);
+const sumKnown = (list, key) => { const v = vals(list, key); return { sum: v.reduce((a, b) => a + b, 0), known: v.length, missing: list.length - v.length }; };
+const missNote = n => n > 0 ? bi(` (חסר ב-${n} מודלים)`, ` (missing for ${n} models)`) : '';
 const ratio = (a, b, d = 2) => (b > 0 ? (a / b).toFixed(d) : null);
 const bi = (he, en) => lang === 'he' ? he : en;
 const badge = kind => {
-  const label = kind === 'fact' ? bi('מאומת', 'Verified') : kind === 'calc' ? mt().calc : bi('הערכה', 'Estimate');
+  const label = kind === 'fact' ? bi('מאומת', 'Verified') : kind === 'calc' ? mt().calc : kind === 'manual' ? bi('הוזן ידנית', 'Manually entered') : bi('הערכה', 'Estimate');
   return `<span class="badge ${kind === 'est' ? 'est' : kind}">${esc(label)}</span>`;
 };
 const calcBadge = () => badge('calc');
@@ -429,7 +444,7 @@ const mt = () => T[lang].manual;
 const tt = () => T[lang];
 
 /* ---------- snapshots (this browser only) ---------- */
-function loadSnaps(){ try { return JSON.parse(localStorage.getItem(SNAP_KEY) || '[]'); } catch { return []; } }
+function loadSnaps(){ try { return JSON.parse(lsGet(SNAP_KEY) || '[]'); } catch { return []; } }
 function saveSnap(p, m){
   try {
     const snaps = loadSnaps();
@@ -439,13 +454,16 @@ function saveSnap(p, m){
     snaps.push({ t: at, followers: p.followers, following: p.following, likes: p.likes_received,
       downloads: p.downloads_received, boosts: p.boosts_received, collections: p.collections_received,
       models: m ? m.total : null });
-    localStorage.setItem(SNAP_KEY, JSON.stringify(snaps.slice(-MAX_SNAPS)));
+    lsSet(SNAP_KEY, JSON.stringify(snaps.slice(-MAX_SNAPS)));
   } catch {}
 }
-function snapAgo(snaps, days){
-  const target = Date.now() - days * 86400000;
+// Latest snapshot at least `days` old, but not older than days*1.5 (min 12h slack).
+// Anything older is NOT a valid "N days ago" value, so the caller shows "—".
+function snapAgo(snaps, days, now = Date.now()){
+  const target = now - days * 86400000;
+  const slack = Math.max(days * 0.5 * 86400000, 12 * 3600000);
   let best = null;
-  for (const s of snaps) if (s.t <= target) best = s;
+  for (const s of snaps) if (s.t <= target && target - s.t <= slack) best = s;
   return best;
 }
 
@@ -510,25 +528,31 @@ function renderOverview(){
   const p = profile, k = t.kpi;
   // Gross downloads come from the cumulative profile counter; net totals sum
   // only models currently returned by the complete, pagination-verified API list.
-  const modelTotal = key => models ? models.models.reduce((sum, model) => sum + num(model[key]), 0) : null;
-  const modelDownloads = modelTotal('downloads');
-  const modelPrints = modelTotal('prints');
-  const grossPrintsRaw = localStorage.getItem('mw_gross_prints');
+  // Totals add only known values. Models with a missing value are counted and reported, never treated as 0.
+  const modelAgg = key => models ? sumKnown(models.models, key) : null;
+  const dlAgg = modelAgg('downloads'), prAgg = modelAgg('prints');
+  const modelDownloads = dlAgg && dlAgg.known ? dlAgg.sum : null;
+  const modelPrints = prAgg && prAgg.known ? prAgg.sum : null;
+  const grossPrintsRaw = lsGet('mw_gross_prints');
   const grossPrints = grossPrintsRaw !== null && grossPrintsRaw.trim() !== '' && Number.isFinite(Number(grossPrintsRaw))
     ? Number(grossPrintsRaw) : null;
   // Prefer the profile's direct level; fall back to the same creator level
   // exposed on the user's published models. Never hardcode a level.
   const currentLevel = typeof p.level === 'number' ? p.level
     : (typeof models?.creator_level === 'number' ? models.creator_level : null);
+  const grossAtRaw = lsGet('mw_gross_prints_at');
+  const grossAt = grossAtRaw && !isNaN(new Date(grossAtRaw)) ? fmtDate(grossAtRaw) : null;
+  // [label, value, badge kind, extra note]
   const cards = [
     [k.followers, p.followers], [k.following, p.following], [k.likes, p.likes_received],
-    [k.downloadsGross, p.downloads_received], [k.downloadsNet, modelDownloads],
-    [k.printsGross, grossPrints], [k.printsNet, modelPrints],
+    [k.downloadsGross, p.downloads_received, 'fact'], [k.downloadsNet, modelDownloads, 'calc', missNote(dlAgg ? dlAgg.missing : 0)],
+    [k.printsGross, grossPrints, 'manual', grossPrints === null ? '' : (grossAt ? bi('הוזן ב-', 'entered on ') + grossAt : '')],
+    [k.printsNet, modelPrints, 'calc', missNote(prAgg ? prAgg.missing : 0)],
     [k.boosts, p.boosts_received], [k.collections, p.collections_received], [k.level, currentLevel], [k.models, models ? models.total : null]
   ];
-  $('kpis').innerHTML = cards.map(([l, v]) => {
-    const dash = typeof v !== 'number';
-    return `<div class="kpi"><div class="l">${esc(l)}</div><div class="v${dash ? ' dash' : ''}">${fmt(v)}</div></div>`;
+  $('kpis').innerHTML = cards.map(([l, v, kind, note]) => {
+    const dash = !isNum(v);
+    return `<div class="kpi"><div class="l">${esc(l)}${kind ? badge(kind) : ''}</div><div class="v${dash ? ' dash' : ''}">${fmt(v)}</div>${note ? `<div class="meta">${esc(note)}</div>` : ''}</div>`;
   }).join('');
   $('totalsSettings').innerHTML = '<div class="card"><div class="card-head"><h2>' + esc(t.totalsH) + '</h2></div>' +
     '<p class="sub">' + esc(t.totalsHelp) + '</p>' +
@@ -545,10 +569,10 @@ function renderOverview(){
 
   if (!models) { $('recon').innerHTML = `<div class="empty">${esc(bi('אין רשימת מודלים עדיין.', 'No model list yet.'))}</div>`; return; }
   const M = models.models;
-  const sum = key => M.reduce((a, x) => a + num(x[key]), 0);
   const rows = [['likes', 'likes_received'], ['downloads', 'downloads_received'], ['boosts', 'boosts_received'], ['collections', 'collections_received']];
   $('recon').innerHTML = `<div class="table-wrap"><table><tr><th>${esc(t.metricH)}</th><th class="n">${esc(t.profileH)}</th><th class="n">${esc(t.sumH)}</th><th class="n">${esc(t.gapH)}</th></tr>` +
-    rows.map(([mk, pk]) => { const pv = num(p[pk]), sv = sum(mk); return `<tr><td>${esc(t.m[mk])}</td><td class="n">${fmt(pv)}</td><td class="n">${fmt(sv)}</td><td class="n">${fmt(pv - sv)}</td></tr>`; }).join('') +
+    rows.map(([mk, pk]) => { const a = sumKnown(M, mk), pv = p[pk]; const ok = isNum(pv) && a.known > 0 && a.missing === 0;
+      return `<tr><td>${esc(t.m[mk])}</td><td class="n">${fmt(pv)}</td><td class="n">${a.known ? fmt(a.sum) : '—'}${esc(missNote(a.missing))}</td><td class="n">${ok ? fmt(pv - a.sum) : '—'}</td></tr>`; }).join('') +
     `</table></div><div class="foot-note">${esc(t.gapNote)} ${calcBadge()}</div>` +
     `<div class="insight est"><b>${esc(t.scopeH)}</b><br>${esc(t.scopeBody)}</div>`;
 }
@@ -557,11 +581,12 @@ function saveGrossPrints(){
   const input = document.getElementById('grossPrintsInput');
   if (!input) return;
   const raw = input.value.trim();
-  if (raw === '') localStorage.removeItem('mw_gross_prints');
+  if (raw === '') { lsDel('mw_gross_prints'); lsDel('mw_gross_prints_at'); }
   else {
     const value = Number(raw);
     if (!Number.isSafeInteger(value) || value < 0) return alert(bi('יש להזין מספר שלם וחיובי או אפס.','Enter a whole number greater than or equal to zero.'));
-    localStorage.setItem('mw_gross_prints', String(value));
+    if (!lsSet('mw_gross_prints', String(value))) return alert(bi('לא ניתן לשמור: האחסון בדפדפן חסום או מלא.', 'Could not save: browser storage is blocked or full.'));
+    lsSet('mw_gross_prints_at', new Date().toISOString());
   }
   renderAll();
 }
@@ -583,16 +608,23 @@ function renderModelGrid(){
   }).sort((a, b) => {
     if (sort === 'title') return String(a.title || '').localeCompare(String(b.title || ''), loc());
     if (sort === 'created_at') return String(b.created_at || '').localeCompare(String(a.created_at || ''));
-    return num(b[sort]) - num(a[sort]);
+    // unknown values sort last, never as 0
+    const av = a[sort], bv = b[sort];
+    if (!isNum(av) && !isNum(bv)) return 0;
+    if (!isNum(av)) return 1;
+    if (!isNum(bv)) return -1;
+    return bv - av;
   });
-  const sumOf = key => list.reduce((a, x) => a + num(x[key]), 0);
+  const sumOf = key => { const a = sumKnown(list, key); return a.known || !list.length ? fmt(a.sum) + (a.missing ? '*' : '') : '—'; };
   $('modelCount').innerHTML = esc(t.showing(list.length, models.total)) + '<br>' + esc(bi(
-    `סה"כ בתצוגה: לייקים ${fmt(sumOf('likes'))} · הורדות ${fmt(sumOf('downloads'))} · הדפסות ${fmt(sumOf('prints'))} · Boosts ${fmt(sumOf('boosts'))} · אוספים ${fmt(sumOf('collections'))} · תגובות ${fmt(sumOf('comments'))}`,
-    `Totals shown: likes ${fmt(sumOf('likes'))} · downloads ${fmt(sumOf('downloads'))} · prints ${fmt(sumOf('prints'))} · boosts ${fmt(sumOf('boosts'))} · collections ${fmt(sumOf('collections'))} · comments ${fmt(sumOf('comments'))}`));
+    `סה"כ בתצוגה: לייקים ${sumOf('likes')} · הורדות ${sumOf('downloads')} · הדפסות ${sumOf('prints')} · Boosts ${sumOf('boosts')} · אוספים ${sumOf('collections')} · תגובות ${sumOf('comments')}`,
+    `Totals shown: likes ${sumOf('likes')} · downloads ${sumOf('downloads')} · prints ${sumOf('prints')} · boosts ${sumOf('boosts')} · collections ${sumOf('collections')} · comments ${sumOf('comments')}`)) +
+    (['likes','downloads','prints','boosts','collections','comments'].some(k => sumKnown(list, k).missing) ? '<br>' + esc(bi('* סכום של הערכים הידועים בלבד; בחלק מהמודלים הערך חסר ולא נספר כ-0.', '* Sum of known values only; some models have no value and are not counted as 0.')) : '') +
+    '<br>' + esc(bi('תגובות: המספר מגיע משדה comments של ה-API. כלל הספירה (האם כולל תשובות) לא מאומת, ונמצאו פערים מול ספירה ידנית.', 'Comments: the number comes from the API comments field. Its counting rule (whether replies are included) is unverified, and mismatches were found against manual counts.'));
   if (!list.length) { $('modelGrid').innerHTML = `<div class="empty">${esc(t.noModels)}</div>`; return; }
   const m = t.m;
   $('modelGrid').innerHTML = '<div class="mgrid">' + list.map(x => {
-    const dpl = ratio(num(x.downloads), num(x.likes), 2);
+    const dpl = isNum(x.downloads) && isNum(x.likes) ? ratio(x.downloads, x.likes, 2) : null;
     const flags = [
       x.exclusive ? `<span class="pill warn">${esc(t.fFlag.exclusive)}</span>` : '',
       x.featured ? `<span class="pill ok">${esc(t.fFlag.featured)}</span>` : '',
@@ -628,7 +660,7 @@ function renderAnalytics(){
   }
   const M = models.models;
   $('topLists').innerHTML = ['downloads','likes','prints','boosts'].map(mt2 => {
-    const top = [...M].sort((a, b) => num(b[mt2]) - num(a[mt2])).slice(0, 5);
+    const top = M.filter(x => isNum(x[mt2])).sort((a, b) => b[mt2] - a[mt2]).slice(0, 5);
     return `<div><h3>${esc(t.topMetric[mt2])}</h3><ul class="list">` +
       top.map(x => `<li><span>${esc(x.title || '—')}</span><b>${fmt(x[mt2])}</b></li>`).join('') + '</ul></div>';
   }).join('');
@@ -646,17 +678,17 @@ function renderAnalytics(){
     const rows = [['likes','likes'],['downloads','downloads'],['prints','prints'],['boosts','boosts'],['collections','collections'],['comments','comments']];
     $('mcOut').innerHTML = `<div class="table-wrap"><table><tr><th>${esc(t.metricH)}</th><th class="n">${esc(a.title)}</th><th class="n">${esc(b.title)}</th></tr>` +
       rows.map(([k, l]) => `<tr><td>${esc(t.m[l])}</td><td class="n">${fmt(a[k])}</td><td class="n">${fmt(b[k])}</td></tr>`).join('') +
-      `<tr><td>${esc(t.m.dpl)} ${calcBadge()}</td><td class="n">${ratio(num(a.downloads), num(a.likes)) ?? '—'}</td><td class="n">${ratio(num(b.downloads), num(b.likes)) ?? '—'}</td></tr>` +
+      `<tr><td>${esc(t.m.dpl)} ${calcBadge()}</td><td class="n">${isNum(a.downloads) && isNum(a.likes) ? (ratio(a.downloads, a.likes) ?? '—') : '—'}</td><td class="n">${isNum(b.downloads) && isNum(b.likes) ? (ratio(b.downloads, b.likes) ?? '—') : '—'}</td></tr>` +
       `</table></div>`;
   }
 
   // patterns: calculated only from the user's own models
-  const med = median(M.map(x => num(x.downloads)));
-  const groupStats = items => ({ n: items.length, dl: avg(items.map(x => num(x.downloads))), lk: avg(items.map(x => num(x.likes))) });
+  const med = median(vals(M, 'downloads'));
+  const groupStats = items => ({ n: items.length, dl: avg(vals(items, 'downloads')), lk: avg(vals(items, 'likes')) });
   const tagMap = {};
   M.forEach(x => (x.tags || []).forEach(tg => { (tagMap[tg] = tagMap[tg] || []).push(x); }));
   const tagRows = Object.entries(tagMap).filter(([, arr]) => arr.length >= 2)
-    .map(([tg, arr]) => ({ key: tg, ...groupStats(arr) })).sort((a, b) => (b.dl ?? 0) - (a.dl ?? 0)).slice(0, 12);
+    .map(([tg, arr]) => ({ key: tg, ...groupStats(arr) })).sort((a, b) => (b.dl ?? -1) - (a.dl ?? -1)).slice(0, 12);
   const typeRows = ['3d','2d'].map(tp => ({ key: tp, ...groupStats(M.filter(x => x.type === tp)) })).filter(r => r.n > 0);
   const flagRows = ['exclusive','featured','official','printable','contest'].map(f => ({ key: f, ...groupStats(M.filter(x => f === 'contest' ? x.contest != null : x[f] === true)) })).filter(r => r.n > 0);
   const licRows = [...new Set(M.map(x => x.license).filter(Boolean))].map(l => ({ key: l, ...groupStats(M.filter(x => x.license === l)) }));
@@ -666,8 +698,8 @@ function renderAnalytics(){
     return head + `<div class="table-wrap"><table><tr><th>${esc(t.group)}</th><th class="n">${esc(t.count)}</th><th class="n">${esc(t.avgDl)}</th><th class="n">${esc(t.avgLk)}</th></tr>` +
       rows.map(r => `<tr><td>${esc(labelFn(r))}</td><td class="n">${r.n}</td><td class="n">${r.dl === null ? '—' : fmt(Math.round(r.dl))}</td><td class="n">${r.lk === null ? '—' : fmt(Math.round(r.lk))}</td></tr>`).join('') + '</table></div>';
   };
-  const outH = M.filter(x => med && num(x.downloads) > 2 * med);
-  const outL = M.filter(x => med && num(x.downloads) < med / 2);
+  const outH = M.filter(x => med && isNum(x.downloads) && x.downloads > 2 * med);
+  const outL = M.filter(x => med && isNum(x.downloads) && x.downloads < med / 2);
   const outRows = [...outH.map(x => [x, t.strong]), ...outL.map(x => [x, t.weak])].slice(0, 8);
   $('patterns').innerHTML =
     table(t.typeStats, typeRows, r => t.fType[r.key] || r.key) +
@@ -681,27 +713,36 @@ function renderAnalytics(){
 
 /* ---------- trends ---------- */
 function lineChart(snaps){
+  // One panel per series, each with its own Y range (a shared axis made small series look flat).
+  // Missing values (null/undefined) are gaps, never plotted as 0.
   const keys = [['likes','#4fd1c5'],['downloads','#f6ad55'],['followers','#7aa2f7']];
-  const W = 640, H = 230, P = 34;
+  const W = 640, H = 120, P = 28;
   const xs = snaps.map(s => s.t);
   const minX = Math.min(...xs), maxX = Math.max(...xs);
-  const allY = snaps.flatMap(s => keys.map(([k]) => num(s[k])));
-  const minY = Math.min(...allY), maxY = Math.max(...allY);
   const sx = tm => maxX === minX ? W / 2 : P + (tm - minX) / (maxX - minX) * (W - 2 * P);
-  const sy = v => maxY === minY ? H / 2 : H - P - (v - minY) / (maxY - minY) * (H - 2 * P);
-  const lines = keys.map(([k, c]) => {
-    const pts = snaps.map(s => `${sx(s.t).toFixed(1)},${sy(num(s[k])).toFixed(1)}`).join(' ');
-    return `<polyline fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round" points="${pts}"/>` +
-      snaps.map(s => `<circle cx="${sx(s.t).toFixed(1)}" cy="${sy(num(s[k])).toFixed(1)}" r="3.2" fill="${c}"/>`).join('');
+  const panels = keys.map(([k, c], i) => {
+    const pts = snaps.filter(s => isNum(s[k]));
+    const label = esc(tt().chartLegend[i]);
+    if (!pts.length) return `<div class="meta">${label}: ${esc(bi('אין נתונים', 'no data'))}</div>`;
+    const ys = pts.map(s => s[k]);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const sy = v => maxY === minY ? H / 2 : H - P - (v - minY) / (maxY - minY) * (H - 2 * P);
+    // split into runs so a gap in the data breaks the line
+    const runs = []; let cur = [];
+    for (const s of snaps) { if (isNum(s[k])) cur.push(s); else if (cur.length) { runs.push(cur); cur = []; } }
+    if (cur.length) runs.push(cur);
+    const lines = runs.map(r => `<polyline fill="none" stroke="${c}" stroke-width="2.5" stroke-linejoin="round" points="${r.map(s => sx(s.t).toFixed(1) + ',' + sy(s[k]).toFixed(1)).join(' ')}"/>`).join('') +
+      pts.map(s => `<circle cx="${sx(s.t).toFixed(1)}" cy="${sy(s[k]).toFixed(1)}" r="3.2" fill="${c}"/>`).join('');
+    return `<div class="meta"><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${c};margin-inline-end:6px"></i>${label}</div>
+    <svg class="chart" style="direction:ltr" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">
+      <line x1="${P}" y1="${H-P}" x2="${W-P}" y2="${H-P}" stroke="#252a36"/>
+      <text x="${P}" y="${H-8}" fill="#8b93a7" font-size="11">${esc(fmtDate(new Date(minX).toISOString()))}</text>
+      <text x="${W-P}" y="${H-8}" fill="#8b93a7" font-size="11" text-anchor="end">${esc(fmtDate(new Date(maxX).toISOString()))}</text>
+      <text x="4" y="${P - 6}" fill="#8b93a7" font-size="11">${fmt(maxY)}</text>
+      <text x="4" y="${H-P}" fill="#8b93a7" font-size="11">${fmt(minY)}</text>
+      ${lines}</svg>`;
   }).join('');
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(tt().hGrowth)}">
-    <line x1="${P}" y1="${H-P}" x2="${W-P}" y2="${H-P}" stroke="#252a36"/>
-    <text x="${P}" y="${H-10}" fill="#8b93a7" font-size="11">${esc(fmtDate(new Date(minX).toISOString()))}</text>
-    <text x="${W-P}" y="${H-10}" fill="#8b93a7" font-size="11" text-anchor="end">${esc(fmtDate(new Date(maxX).toISOString()))}</text>
-    <text x="4" y="${P}" fill="#8b93a7" font-size="11">${fmt(maxY)}</text>
-    <text x="4" y="${H-P}" fill="#8b93a7" font-size="11">${fmt(minY)}</text>
-    ${lines}</svg>
-    <div class="legend">${keys.map(([k, c], i) => `<span><i style="background:${c}"></i>${esc(tt().chartLegend[i])}</span>`).join('')}</div>`;
+  return panels + `<div class="foot-note">${esc(bi('לכל סדרה ציר Y משלה (מינימום–מקסימום של אותה סדרה). אין להשוות גובה בין סדרות.', 'Each series has its own Y axis (its own min–max). Do not compare heights across series.'))}</div>`;
 }
 
 function renderTrends(){
@@ -720,7 +761,7 @@ function renderTrends(){
       `</table></div><div class="foot-note">${esc(bi('"—" = אין צילום מלפני התקופה הזו, ולכן לא מוצג ערך.', '"—" means no snapshot from that period yet, so no value is shown.'))}</div>`;
   }
 
-  const top = models ? [...models.models].sort((a, b) => num(b.downloads) - num(a.downloads)).slice(0, 10) : [];
+  const top = models ? models.models.filter(x => isNum(x.downloads)).sort((a, b) => b.downloads - a.downloads).slice(0, 10) : [];
   if (!top.length) { $('topChart').innerHTML = `<div class="empty">${esc(bi('אין נתונים.', 'No data.'))}</div>`; return; }
   const max = Math.max(1, ...top.map(x => num(x.downloads)));
   $('topChart').innerHTML = top.map(x =>
@@ -734,40 +775,43 @@ function renderInsights(){
   const t = tt();
   const out = [];
   if (profile) {
-    const L = num(profile.likes_received), D = num(profile.downloads_received), B = num(profile.boosts_received);
-    if (D > 0 && L > 0) out.push({ s: t.ins.dpl(ratio(D, L)), data: true });
-    if (D > 0) out.push({ s: t.ins.bpd(ratio(B * 100, D)), data: true });
+    const L = profile.likes_received, D = profile.downloads_received, B = profile.boosts_received;
+    if (isNum(D) && isNum(L) && D > 0 && L > 0) out.push({ s: t.ins.dpl(ratio(D, L)), data: true });
+    if (isNum(D) && isNum(B) && D > 0) out.push({ s: t.ins.bpd(ratio(B * 100, D)), data: true });
     if (models && models.models.length) {
-      const dsum = models.models.reduce((a, x) => a + num(x.downloads), 0);
-      const psum = models.models.reduce((a, x) => a + num(x.prints), 0);
-      if (dsum > 0 && D > dsum) out.push({ s: t.ins.gap(fmt(D), fmt(D - dsum)), data: true });
-      if (dsum > 0) out.push({ s: t.ins.prints((psum / dsum * 100).toFixed(1)), data: true });
+      const dA = sumKnown(models.models, 'downloads');
+      // prints share only over models where BOTH values are known
+      const both = models.models.filter(x => isNum(x.downloads) && isNum(x.prints));
+      const dsumBoth = both.reduce((a, x) => a + x.downloads, 0), psumBoth = both.reduce((a, x) => a + x.prints, 0);
+      if (isNum(D) && dA.missing === 0 && dA.sum > 0 && D > dA.sum) out.push({ s: t.ins.gap(fmt(D), fmt(D - dA.sum)), data: true });
+      if (dsumBoth > 0) out.push({ s: t.ins.prints((psumBoth / dsumBoth * 100).toFixed(1)), data: true });
     }
-    if (profile.following > 0) out.push({ s: bi(`${ratio(profile.followers, profile.following)} עוקבים לכל חשבון שאתה עוקב אחריו (מחושב).`, `${ratio(profile.followers, profile.following)} followers for each account you follow (calculated).`), data: true });
+    if (isNum(profile.following) && isNum(profile.followers) && profile.following > 0) out.push({ s: bi(`${ratio(profile.followers, profile.following)} עוקבים לכל חשבון שאתה עוקב אחריו (מחושב).`, `${ratio(profile.followers, profile.following)} followers for each account you follow (calculated).`), data: true });
   }
   if (models && models.models.length) {
     const M = models.models;
-    const sorted = [...M].sort((a, b) => num(b.downloads) - num(a.downloads));
-    const totalDl = M.reduce((a, x) => a + num(x.downloads), 0);
+    const sorted = M.filter(x => isNum(x.downloads)).sort((a, b) => b.downloads - a.downloads);
+    const totalDl = sorted.reduce((a, x) => a + x.downloads, 0);
     if (totalDl > 0) {
       let acc = 0, n = 0;
-      for (const x of sorted) { acc += num(x.downloads); n++; if (acc >= totalDl / 2) break; }
-      out.push({ s: t.ins.topShare(n, M.length), data: true });
+      for (const x of sorted) { acc += x.downloads; n++; if (acc >= totalDl / 2) break; }
+      out.push({ s: t.ins.topShare(n, sorted.length), data: true });
     }
     const tagMap = {};
     M.forEach(x => (x.tags || []).forEach(tg => { (tagMap[tg] = tagMap[tg] || []).push(x); }));
     const tagAvg = Object.entries(tagMap).filter(([, a]) => a.length >= 2)
-      .map(([tg, a]) => ({ tg, n: a.length, dl: avg(a.map(x => num(x.downloads))) }));
-    const overall = avg(M.map(x => num(x.downloads))) ?? 0;
+      .map(([tg, a]) => ({ tg, n: a.length, dl: avg(vals(a, 'downloads')) })).filter(r => r.dl !== null);
+    const overall = avg(vals(M, 'downloads')) ?? 0;
     const bestTag = [...tagAvg].sort((a, b) => b.dl - a.dl)[0];
     if (bestTag && bestTag.dl > overall) out.push({ s: t.ins.tagBest(bestTag.tg, bestTag.n, fmt(Math.round(bestTag.dl))), data: true });
-    const typeAvg = ['3d','2d'].map(tp => ({ tp, n: M.filter(x => x.type === tp).length, dl: avg(M.filter(x => x.type === tp).map(x => num(x.downloads))) })).filter(r => r.n > 0);
+    const typeAvg = ['3d','2d'].map(tp => ({ tp, n: M.filter(x => x.type === tp).length, dl: avg(vals(M.filter(x => x.type === tp), 'downloads')) })).filter(r => r.n > 0 && r.dl !== null);
     if (typeAvg.length > 1) {
       const bt = [...typeAvg].sort((a, b) => b.dl - a.dl)[0];
       out.push({ s: t.ins.typeBest(t.fType[bt.tp] || bt.tp, fmt(Math.round(bt.dl))), data: true });
     }
     const ex = M.filter(x => x.exclusive === true), rg = M.filter(x => x.exclusive === false);
-    if (ex.length && rg.length) out.push({ s: t.ins.flagExcl(ex.length, rg.length, fmt(Math.round(avg(ex.map(x => num(x.downloads)))))), data: true });
+    const exAvg = avg(vals(ex, 'downloads'));
+    if (ex.length && rg.length && exAvg !== null) out.push({ s: t.ins.flagExcl(ex.length, rg.length, fmt(Math.round(exAvg))), data: true });
     const under = tagAvg.filter(x => x.n === 2 && x.dl > overall).sort((a, b) => b.dl - a.dl)[0];
     if (under) out.push({ s: t.ins.estTag(under.tg), data: false });
     if (typeAvg.length > 1) {
@@ -784,9 +828,9 @@ function renderInsights(){
 
 /* ---------- manual data, trend ideas, export/import ---------- */
 const MK = 'mw_dashboard_v1';
-let MS = (() => { try { return JSON.parse(localStorage.getItem(MK) || 'null'); } catch { return null; } })()
+let MS = (() => { try { return JSON.parse(lsGet(MK) || 'null'); } catch { return null; } })()
   || { models: [], trend: '', prefs: 'fidget, flexi, articulated, gear, cube' };
-const mSaveLocal = () => { try { localStorage.setItem(MK, JSON.stringify(MS)); } catch {} };
+const mSaveLocal = () => { lsSet(MK, JSON.stringify(MS)); };
 
 function mSaveModel(){
   const m = mt();
@@ -898,9 +942,19 @@ function renderAll(){
   renderTrends();
   renderInsights();
   renderManual();
-  const when = profile?.fetched_at || models?.fetched_at;
   const parts = [];
-  parts.push(when ? `<b>${esc(t.updated)}</b>${esc(new Date(when).toLocaleString(loc()))}` : esc(t.never));
+  const stamp = (label, o, stored) => {
+    if (!o) return null;
+    const fmtT = v => { const d = new Date(v); return isNaN(d) ? null : d.toLocaleString(loc()); };
+    const got = fmtT(o.fetched_at);
+    const up = o.upstream_fetched_at ? fmtT(o.upstream_fetched_at) : null;
+    return `<b>${esc(label)}</b> ` + esc(bi('נטען ב-Worker: ', 'retrieved by Worker: ') + (got || '—')) + ' · ' +
+      esc(up ? bi('נדגם ב-api.sh: ', 'sampled by api.sh: ') + up : bi('זמן הדגימה ב-api.sh: לא ידוע', 'api.sh sampling time: unknown')) +
+      (o.upstream_cached === true ? ' · ' + esc(bi('api.sh החזיר מטמון', 'api.sh served cached data')) : '') +
+      (stored ? ' · <b>' + esc(bi('עותק שמור בדפדפן, לא נטען עכשיו', 'copy saved in this browser, not freshly loaded')) + '</b>' : '');
+  };
+  parts.push(stamp(bi('פרופיל:', 'Profile:'), profile, fromStorage.profile) || esc(t.never));
+  if (models) parts.push(stamp(bi('מודלים:', 'Models:'), models, fromStorage.models));
   parts.push(esc(t.credits) + `<b>${fmt(lastCredits)}</b>`);
   if (profile?.cached || models?.cached) parts.push(esc(t.cached));
   parts.push(esc(t.refreshNote));
@@ -926,14 +980,14 @@ async function load(force){
     try {
       const [p, m] = await Promise.all([getJson('/profile', force), getJson('/models', force)]);
       if (!p.ok) showError(p.data.error, p.data.message);
-      else profile = p.data;
+      else { profile = p.data; fromStorage.profile = false; }
       if (!m.ok) showError(m.data.error, m.data.message);
-      else models = m.data;
+      else { models = m.data; fromStorage.models = false; }
       lastCredits = (p.ok && !p.data.cached ? (p.data.credits_used || 0) : 0) +
                     (m.ok && !m.data.cached ? (m.data.credits_used || 0) : 0);
       if (p.ok && m.ok) {
         saveSnap(profile, models);
-        try { localStorage.setItem('mw_analytics_last', JSON.stringify({ profile, models })); } catch {}
+        lsSet('mw_analytics_last', JSON.stringify({ profile, models }));
       }
     } catch (e) {
       showError('upstream_unreachable', String(e));
@@ -948,14 +1002,14 @@ async function load(force){
 $('refreshBtn').onclick = () => load(true);
 $('langBtn').onclick = () => {
   lang = lang === 'he' ? 'en' : 'he';
-  localStorage.setItem('mw_analytics_lang', lang);
+  lsSet('mw_analytics_lang', lang);
   renderAll();
 };
 window.addEventListener('hashchange', () => setView(location.hash.slice(1)));
 
 try {
-  const last = JSON.parse(localStorage.getItem('mw_analytics_last') || 'null');
-  if (last) { profile = last.profile; models = last.models; }
+  const last = JSON.parse(lsGet('mw_analytics_last') || 'null');
+  if (last) { profile = last.profile; models = last.models; fromStorage.profile = !!profile; fromStorage.models = !!models; }
 } catch {}
 setView(location.hash.slice(1));
 renderAll();

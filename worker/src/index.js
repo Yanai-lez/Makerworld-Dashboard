@@ -90,6 +90,13 @@ function pickModel(m) {
   return out;
 }
 
+// api.sh may report when its own data was sampled (fetched_at) and whether it came from its cache.
+// We pass these through ONLY when present and well-formed; otherwise null ("unknown"), never a guess.
+const upstreamStamp = d => ({
+  at: typeof d?.fetched_at === 'string' && !Number.isNaN(Date.parse(d.fetched_at)) ? d.fetched_at : null,
+  cached: typeof d?.cached === 'boolean' ? d.cached : null,
+});
+
 // Shared upstream call with status handling. Returns { ok, data } or { ok:false, status, error, ... }.
 async function upstreamGet(env, path, params) {
   if (!env.API_KEY) return { ok: false, status: 500, error: 'config', message: 'API_KEY secret is missing' };
@@ -139,8 +146,11 @@ async function getProfile(env, ctx, user, force) {
     };
   }
 
+  const stamp = upstreamStamp(raw);
+  // fetched_at = when THIS Worker retrieved the data. upstream_* = what api.sh itself reported (null if it did not).
   const data = { ...pickProfile(raw), user, credits_used: Number(raw.credits_used) || 1,
-    fetched_at: new Date().toISOString(), source: 'api.sh /makerworld/v1/user' };
+    fetched_at: new Date().toISOString(), upstream_fetched_at: stamp.at, upstream_cached: stamp.cached,
+    source: 'api.sh /makerworld/v1/user' };
   ctx.waitUntil(cache.put(cacheKey, new Response(JSON.stringify(data), {
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=' + PROFILE_CACHE_SECONDS },
   })));
@@ -155,6 +165,10 @@ async function fetchAllModelsOfType(env, user, type) {
   let pages = 0;
   let credits = 0;
   let total = null;
+  let oldestAt = null;       // oldest api.sh sampling time across pages (null if any page lacked one)
+  let anyCached = false;
+  let allStamped = true;
+  let cachedKnown = true;
 
   while (true) {
     if (pages >= MAX_PAGES_PER_TYPE)
@@ -168,6 +182,9 @@ async function fetchAllModelsOfType(env, user, type) {
       return { ok: false, status: 502, error: 'field_missing', message: 'models list not found', type, top_level_keys: Object.keys(d || {}) };
 
     pages += 1;
+    const st = upstreamStamp(d);
+    if (st.at === null) allStamped = false; else if (oldestAt === null || Date.parse(st.at) < Date.parse(oldestAt)) oldestAt = st.at;
+    if (st.cached === null) cachedKnown = false; else if (st.cached) anyCached = true;
     credits += Number(d.credits_used) || 1;
     if (total === null && typeof d.total === 'number') total = d.total;
     for (const m of d.models) models.push(pickModel(m));
@@ -182,7 +199,8 @@ async function fetchAllModelsOfType(env, user, type) {
   if (total !== null && models.length !== total)
     return { ok: false, status: 502, error: 'incomplete', message: 'received ' + models.length + ' of ' + total + ' models', type, pages_fetched: pages };
 
-  return { ok: true, type, models, pages, credits, total };
+  return { ok: true, type, models, pages, credits, total,
+    upstream_fetched_at: allStamped ? oldestAt : null, upstream_cached: cachedKnown ? anyCached : null };
 }
 
 async function getModels(env, ctx, user, force) {
@@ -202,12 +220,14 @@ async function getModels(env, ctx, user, force) {
   let credits = 0;
   let pages = 0;
   const all = [];
+  const stamps = [];
   for (const type of ['3d', '2d']) {
     const r = await fetchAllModelsOfType(env, user, type);
     if (!r.ok) return r; // never cache or return partial data
     byType[type] = r.total;
     credits += r.credits;
     pages += r.pages;
+    stamps.push(r);
     all.push(...r.models);
   }
 
@@ -237,6 +257,8 @@ async function getModels(env, ctx, user, force) {
     credits_used: credits,
     models,
     fetched_at: new Date().toISOString(),
+    upstream_fetched_at: stamps.every(x => x.upstream_fetched_at) ? stamps.map(x => x.upstream_fetched_at).reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a)) : null,
+    upstream_cached: stamps.every(x => x.upstream_cached !== null) ? stamps.some(x => x.upstream_cached) : null,
     source: 'api.sh /makerworld/v1/user/models',
   };
 

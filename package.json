@@ -4,7 +4,7 @@
   "type": "module",
   "description": "MakerWorld Analytics: static GitHub Pages dashboard plus a Cloudflare Worker proxy for api.sh",
   "scripts": {
-    "test": "node tests/worker.test.mjs && node tests/page.test.mjs",
+    "test": "node tests/logic.test.mjs && node tests/worker.test.mjs && node tests/page.test.mjs",
     "check": "node --check worker/src/index.js"
   },
   "devDependencies": {

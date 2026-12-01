@@ -23,20 +23,23 @@ const profile = { followers: 120, following: 17, likes_received: 1051, downloads
 let fails = 0; const results = [];
 const check = (name, cond) => { results.push([name, !!cond]); if (!cond) fails++; };
 
-async function boot({ storageThrows = false, profileFails = false } = {}) {
+async function boot({ storageThrows = false, profileFails = false, getItemThrows = false, modelsData = models, profileData = profile, seed = null, failAll = false } = {}) {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', e => errors.push(String(e.message || e)));
   const calls = [];
   const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://yanai-lez.github.io/Makerworld-Dashboard/', virtualConsole: vc,
     beforeParse(w) {
+      if (seed) for (const [k, v] of Object.entries(seed)) w.localStorage.setItem(k, v);
+      if (getItemThrows) w.Storage.prototype.getItem = function () { throw new Error('SecurityError'); };
       w.alert = () => {}; w.confirm = () => true; w.URL.createObjectURL = () => 'blob:test';
       w.fetch = async (url) => {
         calls.push(url);
+        if (failAll) throw new Error('network down');
         if (url.includes('/profile')) return profileFails
           ? { ok: false, status: 502, json: async () => ({ error: 'upstream_error' }) }
-          : { ok: true, status: 200, json: async () => profile };
-        if (url.includes('/models')) return { ok: true, status: 200, json: async () => models };
+          : { ok: true, status: 200, json: async () => profileData };
+        if (url.includes('/models')) return { ok: true, status: 200, json: async () => modelsData };
         return { ok: false, status: 404, json: async () => ({}) };
       };
       if (storageThrows) {
@@ -60,7 +63,7 @@ async function boot({ storageThrows = false, profileFails = false } = {}) {
   check('patterns show license table', /Exclusive License/.test(d.getElementById('patterns').textContent));
   check('insights include estimate label', /Estimate|הערכה/.test(d.getElementById('insights').textContent));
   check('scope note: Creator Center range and removed models mentioned', /Creator Center/.test(d.getElementById('recon').textContent) && /removed|\u05d4\u05d5\u05e1\u05e8\u05d5/.test(d.getElementById('recon').textContent));
-  check('unavailable list has 5 items', d.getElementById('unavail').querySelectorAll('li').length === 5);
+  check('unavailable list has 5 items', d.getElementById('unavail').querySelectorAll('li').length === 7);
   check('no JS errors on load', errors.length === 0);
 
   // 2. search, filters, sort
@@ -135,6 +138,108 @@ async function boot({ storageThrows = false, profileFails = false } = {}) {
   const { d, errors } = await boot({ storageThrows: true });
   check('page still renders when storage is full', d.querySelectorAll('#modelGrid .mcard').length === 27);
   check('no JS errors when storage is full', errors.length === 0);
+}
+
+// ---- regression tests for the data-accuracy fixes (mocked data; NOT verified against the real API) ----
+const clone = o => JSON.parse(JSON.stringify(o));
+const kpiText = d => d.getElementById('kpis').textContent;
+
+// 11. null / undefined / missing / zero are different things
+{
+  const m = clone(models); m.models = m.models.slice(0, 4).map((x, i) => ({ ...x, id: 'n' + i })); m.total = 4;
+  m.models[0].downloads = 100; m.models[0].prints = 10; m.models[0].comments = 0;      // genuine zero comments
+  m.models[1].downloads = null; m.models[1].prints = 5; m.models[1].comments = null;   // null
+  delete m.models[2].downloads; m.models[2].prints = 5; m.models[2].comments = undefined; // key missing
+  m.models[3].downloads = 50; m.models[3].prints = 0; m.models[3].comments = 3;
+  const { d, errors } = await boot({ modelsData: m });
+  const k = kpiText(d);
+  check('net downloads sums only known values (150), not 150 plus fake zeros', /150/.test(k.replace(/,/g, '')) && /הורדות · נטו/.test(k));
+  check('KPI reports 2 models with missing downloads', /חסר ב-2 מודלים/.test(k));
+  check('models totals line marks sums with missing values', /\*/.test(d.getElementById('modelCount').textContent));
+  const rows = [...d.getElementById('recon').querySelectorAll('tr')].map(r => r.textContent);
+  const dl = rows.find(r => r.startsWith('הורדות'));
+  check('reconciliation gap is "—" when a model value is missing (not profile minus partial sum)', dl && /—$/.test(dl.trim()));
+  check('no JS errors with null/undefined/missing values', errors.length === 0);
+  const cards = [...d.querySelectorAll('#modelGrid .mcard')];
+  const withNull = cards.find(c => c.textContent.includes('Model 2'));
+  check('model card shows "—" for null downloads, not 0', withNull && /הורדות\s*—/.test(withNull.querySelector('.st').textContent.replace(/\s+/g, ' ')));
+}
+
+// 12. all-null metric -> unavailable, never 0
+{
+  const m = clone(models); m.models.forEach(x => { x.prints = null; });
+  const { d, errors } = await boot({ modelsData: m });
+  const kpis = [...d.querySelectorAll('#kpis .kpi')];
+  const pn = kpis.find(c => c.textContent.includes('הדפסות · נטו'));
+  check('net prints shows "—" when every model value is null', pn && pn.querySelector('.v').textContent.trim() === '—');
+  check('no JS errors when a whole metric is null', errors.length === 0);
+}
+
+// 13. manually entered gross prints are labelled as manual
+{
+  const { d } = await boot({ seed: { mw_gross_prints: '2400', mw_gross_prints_at: '2026-11-30T10:00:00Z' } });
+  const gp = [...d.querySelectorAll('#kpis .kpi')].find(c => c.textContent.includes('הדפסות · ברוטו'));
+  check('gross prints KPI shows the saved number', gp && gp.querySelector('.v').textContent.replace(/\D/g, '') === '2400');
+  check('gross prints KPI carries a "manually entered" badge', gp && gp.querySelector('.badge.manual') && /הוזן ידנית/.test(gp.textContent));
+  check('gross prints KPI shows the entry date', gp && /הוזן ב-/.test(gp.textContent));
+  const { d: d2 } = await boot();
+  const gp2 = [...d2.querySelectorAll('#kpis .kpi')].find(c => c.textContent.includes('הדפסות · ברוטו'));
+  check('gross prints is "—" (not 0) when nothing was entered', gp2 && gp2.querySelector('.v').textContent.trim() === '—');
+  const api = [...d.querySelectorAll('#kpis .kpi')].find(c => c.textContent.includes('הורדות · ברוטו'));
+  check('API gross downloads is NOT labelled manual', api && !api.querySelector('.badge.manual'));
+}
+
+// 14. localStorage.getItem throwing must not break the page
+{
+  const { d, errors } = await boot({ getItemThrows: true });
+  check('page renders when localStorage.getItem throws', d.querySelectorAll('#modelGrid .mcard').length === 27);
+  check('no JS errors when localStorage.getItem throws', errors.length === 0);
+}
+
+// 15. timestamps: Worker time and api.sh time are separate; unknown is shown as unknown
+{
+  const { d } = await boot();
+  const meta = d.getElementById('meta').textContent;
+  check('meta shows Worker retrieval time', /נטען ב-Worker/.test(meta));
+  check('meta says api.sh sampling time is unknown when the Worker did not receive one', /זמן הדגימה ב-api\.sh: לא ידוע/.test(meta));
+  const p2 = { ...profile, upstream_fetched_at: '2026-11-30T08:00:00Z', upstream_cached: true };
+  const { d: d2 } = await boot({ profileData: p2 });
+  const meta2 = d2.getElementById('meta').textContent;
+  check('meta shows api.sh sampling time and cache flag when provided', /נדגם ב-api\.sh/.test(meta2) && /api\.sh החזיר מטמון/.test(meta2));
+}
+
+// 16. a saved browser copy is flagged until fresh data arrives
+{
+  const saved = JSON.stringify({ profile, models });
+  const { d } = await boot({ seed: { mw_analytics_last: saved }, failAll: true });
+  check('stale saved copy is flagged when the Worker is unreachable', /עותק שמור בדפדפן/.test(d.getElementById('meta').textContent));
+  const { d: d2 } = await boot({ seed: { mw_analytics_last: saved } });
+  check('saved-copy flag disappears after fresh data loads', !/עותק שמור בדפדפן/.test(d2.getElementById('meta').textContent));
+}
+
+// 17. trends: one panel per series, null = gap, not 0 (structure only; NOT visually inspected)
+{
+  const now = Date.now(), D = 86400000;
+  const snaps = [
+    { t: now - 3 * D, likes: 1000, downloads: 10000, followers: 100, models: 27 },
+    { t: now - 2 * D, likes: 1010, downloads: null, followers: 105, models: 27 },
+    { t: now - 1 * D, likes: 1020, downloads: 10100, followers: 110, models: 27 },
+  ];
+  const { d, errors } = await boot({ seed: { mw_analytics_snapshots_v2: JSON.stringify(snaps) } });
+  const charts = d.getElementById('growthChart').querySelectorAll('svg.chart');
+  check('trends chart renders 3 separate panels (own Y axis each)', charts.length === 3);
+  const dl = charts[1];
+  // page load adds one fresh snapshot (4 total); the seeded null-downloads one must be skipped: 3 points, likes has 4
+  check('null downloads snapshot is skipped, not plotted as 0 (3 of 4 points)', dl && dl.querySelectorAll('circle').length === 3 && charts[0].querySelectorAll('circle').length === 4);
+  check('null gap splits the downloads line into 2 runs', dl && dl.querySelectorAll('polyline').length === 2);
+  check('no JS errors rendering trends with a null point', errors.length === 0);
+}
+
+// 18. comments rule is disclosed as unverified
+{
+  const { d } = await boot();
+  check('models tab says comment counting rule is unverified', /לא מאומת/.test(d.getElementById('modelCount').textContent));
+  check('unavailable list mentions the comment counting rule', /כלל הספירה של תגובות/.test(d.getElementById('unavail').textContent));
 }
 
 for (const [n, c] of results) console.log((c ? 'PASS ' : 'FAIL ') + n);
