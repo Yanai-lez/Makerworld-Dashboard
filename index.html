@@ -418,6 +418,7 @@ let profile = null;
 let models = null;
 const fromStorage = { profile: false, models: false }; // true while showing a copy saved in this browser, not fresh Worker data
 let lastCredits = 0;
+let sheetsSyncStatus = '';
 let view = 'overview';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -958,6 +959,7 @@ function renderAll(){
   parts.push(esc(t.credits) + `<b>${fmt(lastCredits)}</b>`);
   if (profile?.cached || models?.cached) parts.push(esc(t.cached));
   parts.push(esc(t.refreshNote));
+  if (sheetsSyncStatus) parts.push(esc(sheetsSyncStatus));
   $('meta').innerHTML = parts.join('<br>');
 }
 
@@ -988,6 +990,16 @@ async function load(force){
       if (p.ok && m.ok) {
         saveSnap(profile, models);
         lsSet('mw_analytics_last', JSON.stringify({ profile, models }));
+        // Google Sheets sync: the Worker builds the data itself; nothing is sent from the browser.
+        try {
+          const sync = await fetch(WORKER_URL + '/sync', { method: 'POST' });
+          const result = await sync.json().catch(() => ({}));
+          sheetsSyncStatus = result.ok
+            ? (result.already_recorded ? bi('Google Sheets: הצילום הזה כבר נשמר.', 'Google Sheets: this snapshot was already recorded.') : bi('Google Sheets: הנתונים סונכרנו.', 'Google Sheets: data synced.'))
+            : (result.error === 'sheets_not_configured'
+              ? bi('Google Sheets: החיבור עדיין לא הוגדר.', 'Google Sheets: connection is not configured yet.')
+              : bi('Google Sheets: הסנכרון נכשל (' + (result.details || result.error || 'שגיאה לא ידועה') + ').', 'Google Sheets: sync failed (' + (result.details || result.error || 'unknown error') + ').'));
+        } catch { sheetsSyncStatus = bi('Google Sheets: לא ניתן להתחבר כרגע.', 'Google Sheets: could not connect.'); }
       }
     } catch (e) {
       showError('upstream_unreachable', String(e));

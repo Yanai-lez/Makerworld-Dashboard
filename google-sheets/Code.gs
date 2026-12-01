@@ -1,0 +1,169 @@
+/**
+ * MakerWorld Dashboard -> Google Sheets receiver (Apps Script Web App).
+ *
+ * Deploy as a Web App (execute as: Me; access: Anyone) and set the shared
+ * secret once with setSyncToken(). Keep the token private.
+ *
+ * Safety rules:
+ *  - Writes ONLY to the three dedicated API_* tabs. Any other tab is never read, cleared or written.
+ *  - A snapshot that was already recorded changes nothing.
+ *  - A snapshot older than the newest recorded one never overwrites API_Models (it is still logged in history).
+ *  - If an API_* tab already exists with different headers, nothing is written (header_mismatch).
+ *  - The sync token is never stored in the spreadsheet.
+ *  - Unknown values stay blank. They are never written as 0.
+ */
+
+const API_TABS = { models: 'API_Models', history: 'API_History', raw: 'API_Raw' };
+
+const MODEL_HEADERS = [
+  'snapshot_id', 'fetched_at', 'model_id', 'title', 'url', 'type',
+  'license', 'created_at', 'likes', 'downloads', 'prints', 'boosts',
+  'collections', 'comments', 'exclusive', 'featured', 'official',
+  'printable', 'contest', 'tags'
+];
+
+const METRICS = ['likes', 'downloads', 'prints', 'boosts', 'collections', 'comments'];
+
+// *_sum = sum of KNOWN values only; *_missing = number of models with no value. Same rule as the dashboard.
+const HISTORY_HEADERS = [
+  'snapshot_id', 'fetched_at', 'upstream_fetched_at', 'upstream_cached', 'source', 'models_count',
+  'profile_followers', 'profile_following', 'profile_likes', 'profile_downloads',
+  'profile_boosts', 'profile_collections', 'profile_level', 'creator_level_from_models',
+  'models_likes_sum', 'models_likes_missing', 'models_downloads_sum', 'models_downloads_missing',
+  'models_prints_sum', 'models_prints_missing', 'models_boosts_sum', 'models_boosts_missing',
+  'models_collections_sum', 'models_collections_missing', 'models_comments_sum', 'models_comments_missing'
+];
+
+const RAW_HEADERS = ['snapshot_id', 'fetched_at', 'chunk_index', 'payload_json_chunk'];
+
+function setSyncToken(token) {
+  if (!token || String(token).length < 24) {
+    throw new Error('Use a randomly generated token with at least 24 characters.');
+  }
+  PropertiesService.getScriptProperties().setProperty('MW_SYNC_TOKEN', String(token));
+}
+
+function doPost(e) {
+  try {
+    const expected = PropertiesService.getScriptProperties().getProperty('MW_SYNC_TOKEN');
+    if (!expected) return output({ ok: false, error: 'sync_token_not_configured' }, 500);
+
+    const body = JSON.parse(e && e.postData && e.postData.contents || '{}');
+    if (body.token !== expected) return output({ ok: false, error: 'unauthorized' }, 401);
+
+    const profile = body.profile;
+    const models = body.models;
+    if (!profile || !models || !Array.isArray(models.models) ||
+        typeof models.total !== 'number' || models.total !== models.models.length) {
+      return output({ ok: false, error: 'invalid_or_incomplete_payload' }, 400);
+    }
+
+    const fetchedAtRaw = body.fetched_at || models.fetched_at || profile.fetched_at;
+    const fetchedAt = new Date(fetchedAtRaw);
+    if (!fetchedAtRaw || isNaN(fetchedAt.getTime())) return output({ ok: false, error: 'missing_or_bad_fetched_at' }, 400);
+    const snapshotId = String(body.snapshot_id || '');
+    if (!snapshotId) return output({ ok: false, error: 'missing_snapshot_id' }, 400);
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const historySheet = getSheet(ss, API_TABS.history, HISTORY_HEADERS);
+    const modelSheet = getSheet(ss, API_TABS.models, MODEL_HEADERS);
+    const rawSheet = getSheet(ss, API_TABS.raw, RAW_HEADERS);
+    if (!historySheet || !modelSheet || !rawSheet) return output({ ok: false, error: 'header_mismatch' }, 409);
+
+    // 1. Duplicate check FIRST: a repeated snapshot must change nothing.
+    const lastRow = historySheet.getLastRow();
+    const priorIds = lastRow > 1 ? historySheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues().flat() : [];
+    if (priorIds.includes(snapshotId)) {
+      return output({ ok: true, already_recorded: true, snapshot_id: snapshotId }, 200);
+    }
+
+    // 2. Is this snapshot the newest one we have seen?
+    let newestRecorded = 0;
+    if (lastRow > 1) {
+      historySheet.getRange(2, 2, lastRow - 1, 1).getValues().flat().forEach(v => {
+        const t = v instanceof Date ? v.getTime() : Date.parse(v);
+        if (!isNaN(t) && t > newestRecorded) newestRecorded = t;
+      });
+    }
+    const isNewest = fetchedAt.getTime() >= newestRecorded;
+
+    // 3. Replace only this integration's own current-model table, and only with the newest data.
+    if (isNewest) {
+      const modelRows = models.models.map(m => [
+        snapshotId, fetchedAt, clean(m.id), clean(m.title), clean(m.url),
+        clean(m.type), clean(m.license), clean(m.created_at),
+        numericOrBlank(m.likes), numericOrBlank(m.downloads), numericOrBlank(m.prints),
+        numericOrBlank(m.boosts), numericOrBlank(m.collections), numericOrBlank(m.comments),
+        booleanOrBlank(m.exclusive), booleanOrBlank(m.featured), booleanOrBlank(m.official),
+        booleanOrBlank(m.printable), clean(m.contest), Array.isArray(m.tags) ? m.tags.join(' | ') : ''
+      ]);
+      if (modelSheet.getLastRow() > 1) {
+        modelSheet.getRange(2, 1, modelSheet.getLastRow() - 1, MODEL_HEADERS.length).clearContent();
+      }
+      if (modelRows.length) {
+        modelSheet.getRange(2, 1, modelRows.length, MODEL_HEADERS.length).setValues(modelRows);
+      }
+    }
+
+    // 4. History row (always appended for a new snapshot id).
+    const agg = {};
+    METRICS.forEach(k => {
+      const known = models.models.map(m => m[k]).filter(v => typeof v === 'number' && Number.isFinite(v));
+      agg[k] = { sum: known.reduce((a, b) => a + b, 0), missing: models.models.length - known.length };
+    });
+    // With no known value at all the sum is unknown (blank), not 0.
+    const sumOf = k => models.models.length - agg[k].missing > 0 ? agg[k].sum : '';
+    const p = profile;
+    historySheet.appendRow([
+      snapshotId, fetchedAt, parseDateOrBlank(body.upstream_fetched_at), booleanOrBlank(body.upstream_cached),
+      clean(models.source), models.total,
+      numericOrBlank(p.followers), numericOrBlank(p.following), numericOrBlank(p.likes_received),
+      numericOrBlank(p.downloads_received), numericOrBlank(p.boosts_received),
+      numericOrBlank(p.collections_received), numericOrBlank(p.level), numericOrBlank(models.creator_level),
+      sumOf('likes'), agg.likes.missing, sumOf('downloads'), agg.downloads.missing,
+      sumOf('prints'), agg.prints.missing, sumOf('boosts'), agg.boosts.missing,
+      sumOf('collections'), agg.collections.missing, sumOf('comments'), agg.comments.missing
+    ]);
+
+    // 5. Raw backup WITHOUT the token.
+    const { token, ...safeBody } = body;
+    const chunks = JSON.stringify(safeBody).match(/[\s\S]{1,40000}/g) || [''];
+    rawSheet.getRange(rawSheet.getLastRow() + 1, 1, chunks.length, 4)
+      .setValues(chunks.map((chunk, i) => [snapshotId, fetchedAt, i + 1, chunk]));
+
+    return output({
+      ok: true, snapshot_id: snapshotId, models_written: isNewest ? models.models.length : 0,
+      models_table_updated: isNewest, history_rows: Math.max(0, historySheet.getLastRow() - 1)
+    }, 200);
+  } catch (err) {
+    return output({ ok: false, error: 'server_error', message: String(err && err.message || err) }, 500);
+  }
+}
+
+// Returns the sheet, creating it (with headers) if missing. Returns null if it exists with different headers.
+function getSheet(ss, name, headers) {
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) sheet = ss.insertSheet(name);
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sheet.setFrozenRows(1);
+    return sheet;
+  }
+  const existing = sheet.getRange(1, 1, 1, headers.length).getValues()[0].map(String);
+  return existing.join('\u0001') === headers.join('\u0001') ? sheet : null;
+}
+
+function numericOrBlank(value) { return typeof value === 'number' && Number.isFinite(value) ? value : ''; }
+function booleanOrBlank(value) { return typeof value === 'boolean' ? value : ''; }
+function clean(value) { return value == null ? '' : String(value); }
+function parseDateOrBlank(value) {
+  if (typeof value !== 'string') return '';
+  const d = new Date(value);
+  return isNaN(d.getTime()) ? '' : d;
+}
+
+function output(data, status) {
+  // Apps Script ContentService cannot set HTTP status codes; callers must read the JSON "ok"/"error"/"status".
+  return ContentService.createTextOutput(JSON.stringify({ ...data, status }))
+    .setMimeType(ContentService.MimeType.JSON);
+}

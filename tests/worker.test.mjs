@@ -18,7 +18,14 @@ let shortPage = false;
 let apiCalls = 0;
 let stampMode = null; // null = api.sh sends no fetched_at/cached; 'cold'/'warm' = it does
 const realFetch = globalThis.fetch;
-globalThis.fetch = async (url) => {
+let scriptCalls = []; let scriptMode = 'ok';
+globalThis.fetch = async (url, init) => {
+  if (String(url).startsWith('https://script.test')) {
+    scriptCalls.push(JSON.parse(init.body));
+    if (scriptMode === 'throw') throw new Error('boom');
+    if (scriptMode === 'unauthorized') return new Response(JSON.stringify({ ok: false, error: 'unauthorized', status: 401 }), { status: 200 });
+    return new Response(JSON.stringify({ ok: true, snapshot_id: scriptCalls.at(-1).snapshot_id, models_table_updated: true }), { status: 200 });
+  }
   apiCalls++;
   const u = new URL(url);
   if (u.pathname === '/makerworld/v1/user')
@@ -112,6 +119,49 @@ check('models: upstream_cached true if any page was cached', r.body.upstream_cac
 reset(); stampMode = 'cold';
 r = await get('/models');
 check('models: upstream_cached false when no page was cached', r.body.upstream_cached === false);
+stampMode = null;
+
+// ---- /sync (Google Sheets) ----
+const post = async (path, body, e = env) => {
+  const res = await worker.fetch(new Request('https://w.test' + path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body), headers: { Origin: 'https://yanai-lez.github.io' } }), e, ctx);
+  return { status: res.status, body: await res.json() };
+};
+const envS = { ...env, SHEETS_WEB_APP_URL: 'https://script.test/exec', SHEETS_SYNC_TOKEN: 'T'.repeat(30) };
+
+reset(); scriptCalls = []; stampMode = null;
+r = await post('/sync', undefined);
+check('/sync without Sheets secrets -> 503 sheets_not_configured', r.status === 503 && r.body.error === 'sheets_not_configured');
+check('/sync not configured makes no api.sh call', apiCalls === 0 && scriptCalls.length === 0);
+r = await get('/sync');
+check('/sync rejects GET with 405', r.status === 405);
+
+reset(); scriptCalls = [];
+r = await post('/sync', { profile: { likes_received: 999999 }, models: { total: 1, models: [{ id: 'FAKE', likes: 1 }] }, snapshot_id: 'forged' }, envS);
+check('/sync succeeds', r.status === 200 && r.body.ok === true);
+check('/sync IGNORES a forged client body (Worker-built data only)',
+  scriptCalls.length === 1 && scriptCalls[0].models.total === 27 && scriptCalls[0].profile.likes_received === 1051 && scriptCalls[0].snapshot_id !== 'forged');
+check('/sync sends the token only to Apps Script, never back to the client', scriptCalls[0].token === envS.SHEETS_SYNC_TOKEN && !JSON.stringify(r.body).includes(envS.SHEETS_SYNC_TOKEN));
+check('/sync payload snapshot_id is built from Worker fetch times', scriptCalls[0].snapshot_id.includes('|') && scriptCalls[0].fetched_at === scriptCalls[0].models.fetched_at);
+
+const before = scriptCalls.length;
+r = await post('/sync', undefined, envS);
+check('/sync of an already-recorded snapshot skips Apps Script', r.body.already_recorded === true && scriptCalls.length === before);
+check('/sync reuses the cache: no extra api.sh calls', apiCalls === 3 + 1 /* models pages + profile from the first sync */);
+
+reset(); scriptCalls = []; scriptMode = 'unauthorized';
+r = await post('/sync', undefined, envS);
+check('/sync maps an Apps Script refusal to 502 sheets_write_failed', r.status === 502 && r.body.error === 'sheets_write_failed' && r.body.details === 'unauthorized');
+scriptMode = 'throw';
+reset();
+r = await post('/sync', undefined, envS);
+check('/sync maps an unreachable Apps Script to 502 sheets_unreachable', r.status === 502 && r.body.error === 'sheets_unreachable');
+scriptMode = 'ok';
+r = await post('/sync', undefined, envS);
+check('/sync after a failure still records the snapshot (failure was not cached as done)', r.status === 200 && r.body.ok === true);
+
+reset(); scriptCalls = []; stampMode = 'warm';
+r = await post('/sync', undefined, envS);
+check('/sync payload carries api.sh timestamps when known', scriptCalls[0].upstream_fetched_at === '2026-11-30T07:00:00Z' && scriptCalls[0].upstream_cached === true);
 stampMode = null;
 
 globalThis.fetch = realFetch;

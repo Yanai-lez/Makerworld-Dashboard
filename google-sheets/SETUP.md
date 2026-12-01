@@ -1,48 +1,32 @@
-# Google Sheets sync setup
+# חיבור MakerWorld Dashboard ל-Google Sheets
 
-The dashboard now has a secure sync path, but it stays inactive until these one-time setup steps are completed.
+> **סטטוס:** הקוד נבדק רק מול סימולציה של Apps Script (בדיקות אוטומטיות). הוא **לא נבדק מול חשבון Google, גיליון או Worker אמיתיים**.
 
-## 1. Attach the receiver to your spreadsheet
+## איך זה עובד
+1. האתר טוען נתונים מה-Worker ואחרי טעינה מוצלחת שולח `POST /sync` **בלי שום נתונים**.
+2. ה-Worker בונה בעצמו את המטען מהנתונים המאומתים שלו (מהמטמון, בלי קריאה מחויבת נוספת ל-api.sh) ושולח ל-Apps Script עם הטוקן הסודי.
+3. Apps Script כותב **רק** ללשוניות `API_Models`, `API_History`, `API_Raw`. לשוניות אחרות בגיליון לא נקראות ולא משתנות.
+4. סנכרון מתבצע רק כשמישהו פותח או מרענן את הדשבורד. אין סנכרון מתוזמן.
 
-1. Open the Google spreadsheet that should store the dashboard data.
-2. Open **Extensions -> Apps Script**.
-3. Replace the editor contents with the code from [Code.gs](Code.gs).
-4. Save the project.
+## הגנות
+- צילום שכבר נשמר (אותו `snapshot_id`) לא משנה כלום.
+- צילום ישן יותר מהאחרון שנשמר נרשם בהיסטוריה אבל לא דורס את `API_Models`.
+- אם לשונית `API_*` קיימת עם כותרות אחרות, לא נכתב דבר (`header_mismatch`).
+- הטוקן לא נשמר בגיליון, גם לא ב-`API_Raw`.
+- ערך לא ידוע נשאר ריק. הוא לא נכתב כ-0.
+- סכומי מודלים בהיסטוריה: `*_sum` = סכום הערכים הידועים בלבד, ו-`*_missing` = מספר המודלים בלי ערך.
 
-## 2. Create a private sync token
+## התקנה
+1. **Apps Script:** בגיליון: Extensions → Apps Script. מדביקים את `Code.gs` ושומרים.
+2. **טוקן:** יוצרים מחרוזת אקראית של 24 תווים לפחות. מוסיפים זמנית `function initializeSyncToken() { setSyncToken('הטוקן'); }`, מריצים פעם אחת, ומוחקים את הפונקציה הזמנית.
+3. **פריסה:** Deploy → New deployment → Web app. Execute as: Me. Access: Anyone. מעתיקים את כתובת `/exec`.
+4. **Secrets ב-Cloudflare** ל-Worker `makerworld-likes`: `SHEETS_WEB_APP_URL` (הכתובת) ו-`SHEETS_SYNC_TOKEN` (אותו טוקן).
+5. פריסת ה-Worker והאתר, **רק אחרי אישור**.
 
-1. Generate a random secret of at least 24 characters (a password manager can generate one).
-2. In Apps Script, select the function `setSyncToken`.
-3. Click **Run** and enter the token as the function argument if prompted by the editor. If the editor does not offer arguments, temporarily add a one-time wrapper such as `function initialize(){ setSyncToken('YOUR_RANDOM_SECRET'); }`, run it once, then delete the wrapper and save.
-4. Do not share this token or put it in the website code.
+## בדיקה ראשונה (ידנית)
+אחרי הפריסה מרעננים את הדשבורד. בשורת הסטטוס אמורה להופיע הודעת סנכרון. אם מופיע `sheets_write_failed` ליד `unauthorized`, הטוקן ב-Cloudflare שונה מזה שב-Apps Script.
 
-## 3. Deploy the Apps Script web app
-
-1. Click **Deploy -> New deployment**.
-2. Select **Web app**.
-3. Set **Execute as** to **Me**.
-4. Set access to **Anyone** (the endpoint still checks the private token).
-5. Deploy and copy the Web app URL ending in `/exec`.
-
-## 4. Add two Cloudflare Worker secrets
-
-In the Cloudflare dashboard, open the `makerworld-likes` Worker and add these secrets:
-
-- `SHEETS_WEB_APP_URL` = the Apps Script Web app URL.
-- `SHEETS_SYNC_TOKEN` = the same private token from step 2.
-
-Do not put either value in GitHub or the public website.
-
-## 5. Publish the updated code
-
-Deploy the updated Worker from the `data-integrity-and-sheets` branch, then publish the GitHub Pages changes from that branch (or merge the branch into `main` after reviewing it).
-
-After deployment, press **Refresh data** on the dashboard. The status line will report whether Google Sheets sync succeeded.
-
-## Spreadsheet tabs created by the integration
-
-- `API_Models`: latest complete model list (replaced on each new snapshot).
-- `API_History`: one row per unique snapshot, for tracking growth over time.
-- `API_Raw`: full request payload, split into chunks so it is not silently truncated.
-
-Existing spreadsheet tabs are not deleted or overwritten.
+## לא ידוע / לא נבדק
+- ש-`fetch` מה-Worker עוקב נכון אחרי ההפניה (302) של Apps Script.
+- איך Google Sheets מציג את עמודות הזמן.
+- המבנה והנוסחאות של הלשוניות הקיימות בגיליון (`Dashboard`, `Models_Data`, `Raw_Backup`, `History_Log`). הסנכרון הזה לא כותב אליהן ולא מחליף אותן.

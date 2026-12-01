@@ -23,6 +23,7 @@ const profile = { followers: 120, following: 17, likes_received: 1051, downloads
 let fails = 0; const results = [];
 const check = (name, cond) => { results.push([name, !!cond]); if (!cond) fails++; };
 
+let syncReply = { status: 200, body: { ok: true, snapshot_id: 'a|b' } }; const syncInits = [];
 async function boot({ storageThrows = false, profileFails = false, getItemThrows = false, modelsData = models, profileData = profile, seed = null, failAll = false } = {}) {
   const errors = [];
   const vc = new VirtualConsole();
@@ -33,8 +34,9 @@ async function boot({ storageThrows = false, profileFails = false, getItemThrows
       if (seed) for (const [k, v] of Object.entries(seed)) w.localStorage.setItem(k, v);
       if (getItemThrows) w.Storage.prototype.getItem = function () { throw new Error('SecurityError'); };
       w.alert = () => {}; w.confirm = () => true; w.URL.createObjectURL = () => 'blob:test';
-      w.fetch = async (url) => {
+      w.fetch = async (url, init) => {
         calls.push(url);
+        if (String(url).endsWith('/sync')) { syncInits.push(init); if (failAll) throw new Error('network down'); return { ok: syncReply.status === 200, status: syncReply.status, json: async () => syncReply.body }; }
         if (failAll) throw new Error('network down');
         if (url.includes('/profile')) return profileFails
           ? { ok: false, status: 502, json: async () => ({ error: 'upstream_error' }) }
@@ -240,6 +242,28 @@ const kpiText = d => d.getElementById('kpis').textContent;
   const { d } = await boot();
   check('models tab says comment counting rule is unverified', /לא מאומת/.test(d.getElementById('modelCount').textContent));
   check('unavailable list mentions the comment counting rule', /כלל הספירה של תגובות/.test(d.getElementById('unavail').textContent));
+}
+
+// 19. Google Sheets sync: the browser sends NO data, the Worker builds it
+{
+  syncInits.length = 0; syncReply = { status: 200, body: { ok: true, snapshot_id: 'a|b' } };
+  const { d, errors } = await boot();
+  check('dashboard calls POST /sync once after a successful load', syncInits.length === 1 && syncInits[0].method === 'POST');
+  check('/sync request carries no body (no data sent from the browser)', syncInits[0].body === undefined);
+  check('status line reports a successful sync', /הנתונים סונכרנו/.test(d.getElementById('meta').textContent));
+  syncReply = { status: 200, body: { ok: true, already_recorded: true } };
+  check('status line reports an already-recorded snapshot', /כבר נשמר/.test((await boot()).d.getElementById('meta').textContent));
+  syncReply = { status: 503, body: { error: 'sheets_not_configured' } };
+  check('status line reports "not configured" without errors', /עדיין לא הוגדר/.test((await boot()).d.getElementById('meta').textContent));
+  syncReply = { status: 502, body: { error: 'sheets_write_failed', details: 'unauthorized' } };
+  const b4 = await boot();
+  check('status line reports failure with the reason', /הסנכרון נכשל \(unauthorized\)/.test(b4.d.getElementById('meta').textContent));
+  check('a failed sync does not break the dashboard', b4.d.querySelectorAll('#modelGrid .mcard').length === 27 && b4.errors.length === 0);
+  syncInits.length = 0;
+  await boot({ profileFails: true });
+  check('no sync is attempted when the data load failed', syncInits.length === 0);
+  syncReply = { status: 200, body: { ok: true } };
+  check('no JS errors in sync scenarios', errors.length === 0);
 }
 
 for (const [n, c] of results) console.log((c ? 'PASS ' : 'FAIL ') + n);

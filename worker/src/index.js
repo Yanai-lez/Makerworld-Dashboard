@@ -25,7 +25,7 @@ function corsHeaders(origin, allowed) {
   const allow = list.includes(origin) ? origin : list[0];
   return {
     'Access-Control-Allow-Origin': allow,
-    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Vary': 'Origin',
   };
@@ -268,16 +268,73 @@ async function getModels(env, ctx, user, force) {
   return { ok: true, cached: false, data };
 }
 
+// ---- Google Sheets sync ----
+// The payload is built HERE from the Worker's own verified data. The request body is ignored, so a caller
+// can never write invented numbers into the spreadsheet. api.sh is never forced: this reuses the cache.
+function buildSheetsPayload(profile, models) {
+  return {
+    snapshot_id: String(profile.fetched_at) + '|' + String(models.fetched_at),
+    fetched_at: models.fetched_at,
+    // oldest api.sh sampling time among the two sources; null if either is unknown
+    upstream_fetched_at: profile.upstream_fetched_at && models.upstream_fetched_at
+      ? (Date.parse(profile.upstream_fetched_at) < Date.parse(models.upstream_fetched_at) ? profile.upstream_fetched_at : models.upstream_fetched_at)
+      : null,
+    upstream_cached: typeof profile.upstream_cached === 'boolean' && typeof models.upstream_cached === 'boolean'
+      ? (profile.upstream_cached || models.upstream_cached) : null,
+    profile,
+    models,
+  };
+}
+
+async function syncToSheets(env, ctx, user) {
+  const p = await getProfile(env, ctx, user, false);
+  if (!p.ok) return p;
+  const m = await getModels(env, ctx, user, false);
+  if (!m.ok) return m;
+  const payload = buildSheetsPayload(p.data, m.data);
+
+  // Skip the Apps Script call when this exact snapshot was already recorded (Apps Script also checks).
+  const doneKey = new Request('https://cache.local/synced/' + encodeURIComponent(payload.snapshot_id));
+  if (await caches.default.match(doneKey))
+    return { ok: true, status: 200, data: { ok: true, already_recorded: true, snapshot_id: payload.snapshot_id } };
+
+  let upstream, result;
+  try {
+    upstream = await fetch(env.SHEETS_WEB_APP_URL, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...payload, token: env.SHEETS_SYNC_TOKEN }),
+    });
+    result = await upstream.json();
+  } catch (err) {
+    return { ok: false, status: 502, error: 'sheets_unreachable', message: String(err) };
+  }
+  if (!upstream.ok || result?.ok !== true)
+    return { ok: false, status: 502, error: 'sheets_write_failed', details: result?.error || 'unknown', upstream_status: result?.status || upstream.status };
+
+  ctx.waitUntil(caches.default.put(doneKey, new Response('1', { headers: { 'Cache-Control': 'max-age=86400' } })));
+  return { ok: true, status: 200, data: { ok: true, snapshot_id: result.snapshot_id, already_recorded: result.already_recorded === true,
+    models_table_updated: result.models_table_updated ?? null } };
+}
+
 export default {
   async fetch(request, env, ctx) {
     const origin = request.headers.get('Origin') || '';
     const cors = corsHeaders(origin, env.ALLOWED_ORIGINS || 'https://yanai-lez.github.io');
 
     if (request.method === 'OPTIONS') return new Response(null, { headers: cors });
-    if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, cors);
-
     const url = new URL(request.url);
     const route = url.pathname;
+
+    if (route === '/sync') {
+      if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
+      if (!env.SHEETS_WEB_APP_URL || !env.SHEETS_SYNC_TOKEN)
+        return json({ error: 'sheets_not_configured', message: 'Google Sheets sync is not configured on the Worker.' }, 503, cors);
+      const r = await syncToSheets(env, ctx, env.MW_USER || '@user_3739418793');
+      if (!r.ok) { const { ok, status, ...err } = r; return json(err, status, cors); }
+      return json(r.data, 200, cors);
+    }
+
+    if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, cors);
     if (route !== '/likes' && route !== '/profile' && route !== '/models')
       return json({ error: 'not_found' }, 404, cors);
 
