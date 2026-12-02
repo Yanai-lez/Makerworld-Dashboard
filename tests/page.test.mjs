@@ -187,8 +187,9 @@ const kpiText = d => d.getElementById('kpis').textContent;
   const { d: d2 } = await boot();
   const gp2 = [...d2.querySelectorAll('#kpis .kpi')].find(c => c.textContent.includes('הדפסות · ברוטו'));
   check('gross prints is "—" (not 0) when nothing was entered', gp2 && gp2.querySelector('.v').textContent.trim() === '—');
-  const api = [...d.querySelectorAll('#kpis .kpi')].find(c => c.textContent.includes('הורדות · ברוטו'));
+  const api = [...d.querySelectorAll('#kpis .kpi')].find(c => c.textContent.includes('הורדות · שדה פרופיל'));
   check('API gross downloads is NOT labelled manual', api && !api.querySelector('.badge.manual'));
+  check('profile downloads is NOT labelled Verified/gross; says definition unverified', api && !api.querySelector('.badge.fact') && /הגדרה לא מאומתת/.test(api.textContent) && !/ברוטו/.test(api.textContent));
 }
 
 // 14. localStorage.getItem throwing must not break the page

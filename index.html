@@ -75,6 +75,7 @@ h3{font-size:.86rem;margin:16px 0 8px;color:var(--muted);font-weight:600;text-tr
 .badge.fact{background:rgba(79,209,197,.14);color:var(--accent)}
 .badge.calc{background:rgba(122,162,247,.14);color:var(--calc)}
 .badge.est{background:rgba(246,173,85,.14);color:var(--warn)}
+.badge.api{background:rgba(246,173,85,.14);color:var(--warn)}
 .badge.manual{background:rgba(246,173,85,.14);color:var(--warn);border:1px dashed var(--warn)}
 .pill{display:inline-block;font-size:.7rem;background:var(--surface2);border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:2px 8px;margin:2px 4px 2px 0}
 .pill.ok{color:var(--accent);border-color:rgba(79,209,197,.35)}
@@ -285,7 +286,7 @@ const T = {
     hTop:'מובילים', hCompareModels:'השוואת שני מודלים', hPatterns:'דפוסים בין המודלים',
     hGrowth:'צמיחה לפי צילומים שמורים', hTopChart:'10 המודלים המובילים בהורדות',
     hInsights:'תובנות והמלצות', hUnavail:'מה לא זמין כרגע',
-    kpi:{ followers:'עוקבים', following:'עוקב אחרי', likes:'לייקים', downloadsGross:'הורדות · ברוטו', downloadsNet:'הורדות · נטו', printsGross:'הדפסות · ברוטו', printsNet:'הדפסות · נטו', boosts:'Boosts', collections:'אוספים', level:'רמה', models:'מודלים' },
+    kpi:{ followers:'עוקבים', following:'עוקב אחרי', likes:'לייקים', downloadsGross:'הורדות · שדה פרופיל', downloadsNet:'הורדות · נטו', printsGross:'הדפסות · ברוטו', printsNet:'הדפסות · נטו', boosts:'Boosts', collections:'אוספים', level:'רמה', models:'מודלים' },
     totalsH:'הדפסות ברוטו', totalsHelp:'ה־API לא מספק סך הדפסות מצטבר בפרופיל. הזן כאן את המספר שמופיע ב־Creator Center; הוא יישמר בדפדפן הזה בלבד.', totalsLabel:'סך ההדפסות ב־Creator Center', totalsSave:'שמור נתון', totalsSaved:'הנתון נשמר בדפדפן הזה.',
     cmp:{ followers:'עוקבים', likes_received:'לייקים', downloads_received:'הורדות', boosts_received:'Boosts', collections_received:'אוספים' },
     fType:{ all:'כל הסוגים', '3d':'תלת-מימד', '2d':'לייזר / חיתוך' },
@@ -351,7 +352,7 @@ const T = {
     hTop:'Top models', hCompareModels:'Compare two models', hPatterns:'Patterns across models',
     hGrowth:'Growth from saved snapshots', hTopChart:'Top 10 models by downloads',
     hInsights:'Insights and recommendations', hUnavail:'Not available right now',
-    kpi:{ followers:'Followers', following:'Following', likes:'Likes', downloadsGross:'Downloads · gross', downloadsNet:'Downloads · net', printsGross:'Prints · gross', printsNet:'Prints · net', boosts:'Boosts', collections:'Collections', level:'Level', models:'Models' },
+    kpi:{ followers:'Followers', following:'Following', likes:'Likes', downloadsGross:'Downloads · profile field', downloadsNet:'Downloads · net', printsGross:'Prints · gross', printsNet:'Prints · net', boosts:'Boosts', collections:'Collections', level:'Level', models:'Models' },
     totalsH:'Gross prints', totalsHelp:'The API does not provide a cumulative profile-level prints total. Enter the number shown in Creator Center; it is stored in this browser only.', totalsLabel:'Total prints in Creator Center', totalsSave:'Save value', totalsSaved:'Saved in this browser.',
     cmp:{ followers:'Followers', likes_received:'Likes', downloads_received:'Downloads', boosts_received:'Boosts', collections_received:'Collections' },
     fType:{ all:'All types', '3d':'3D', '2d':'Laser / cutting' },
@@ -437,7 +438,7 @@ const missNote = n => n > 0 ? bi(` (חסר ב-${n} מודלים)`, ` (missing fo
 const ratio = (a, b, d = 2) => (b > 0 ? (a / b).toFixed(d) : null);
 const bi = (he, en) => lang === 'he' ? he : en;
 const badge = kind => {
-  const label = kind === 'fact' ? bi('מאומת', 'Verified') : kind === 'calc' ? mt().calc : kind === 'manual' ? bi('הוזן ידנית', 'Manually entered') : bi('הערכה', 'Estimate');
+  const label = kind === 'fact' ? bi('מאומת', 'Verified') : kind === 'calc' ? mt().calc : kind === 'manual' ? bi('הוזן ידנית', 'Manually entered') : kind === 'api' ? bi('שדה API · הגדרה לא מאומתת', 'API field · definition unverified') : bi('הערכה', 'Estimate');
   return `<span class="badge ${kind === 'est' ? 'est' : kind}">${esc(label)}</span>`;
 };
 const calcBadge = () => badge('calc');
@@ -546,7 +547,7 @@ function renderOverview(){
   // [label, value, badge kind, extra note]
   const cards = [
     [k.followers, p.followers], [k.following, p.following], [k.likes, p.likes_received],
-    [k.downloadsGross, p.downloads_received, 'fact'], [k.downloadsNet, modelDownloads, 'calc', missNote(dlAgg ? dlAgg.missing : 0)],
+    [k.downloadsGross, p.downloads_received, 'api'], [k.downloadsNet, modelDownloads, 'calc', missNote(dlAgg ? dlAgg.missing : 0)],
     [k.printsGross, grossPrints, 'manual', grossPrints === null ? '' : (grossAt ? bi('הוזן ב-', 'entered on ') + grossAt : '')],
     [k.printsNet, modelPrints, 'calc', missNote(prAgg ? prAgg.missing : 0)],
     [k.boosts, p.boosts_received], [k.collections, p.collections_received], [k.level, currentLevel], [k.models, models ? models.total : null]
