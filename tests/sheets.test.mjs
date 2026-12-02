@@ -69,7 +69,7 @@ const col = (e, name) => hist(e)[0].indexOf(name);
 // first sync
 { const e = makeEnv(); e.sandbox.setSyncToken(TOKEN); const r = e.post(payload());
   check('first sync ok', r.ok === true && r.models_table_updated === true);
-  check('only the three API_* tabs were touched', [...e.touched].sort().join() === 'API_History,API_Models,API_Raw');
+  check('only the four API_* tabs were touched', [...e.touched].sort().join() === 'API_History,API_Model_History,API_Models,API_Raw');
   check('model rows written (3)', e.sheets.get('API_Models').rows.length === 4);
   check('history row written', hist(e).length === 2);
   check('profile downloads is the profile value (999), not a model sum', hist(e)[1][col(e, 'profile_downloads')] === 999);
@@ -115,6 +115,30 @@ const col = (e, name) => hist(e)[0].indexOf(name);
 { const e = makeEnv({ preset: { API_History: [['old', 'layout']], API_Models: [['a']] } }); e.sandbox.setSyncToken(TOKEN);
   const r = e.post(payload());
   check('API_* tab with different headers -> header_mismatch, nothing overwritten', r.error === 'header_mismatch' && JSON.stringify(e.sheets.get('API_History').rows) === JSON.stringify([['old', 'layout']])); }
+
+
+// per-model change-only history
+{ const e = makeEnv(); e.sandbox.setSyncToken(TOKEN);
+  const mh = () => e.sheets.get('API_Model_History').rows;
+  const r1 = e.post(payload({ snapshot_id: 'S1', fetched_at: '2026-11-30T10:00:00Z' }));
+  check('first sync logs every model as first_seen (3)', r1.model_history_rows === 3 && mh().length === 4 && mh().slice(1).every(r => r[10] === 'first_seen'));
+  const r2 = e.post(payload({ snapshot_id: 'S2', fetched_at: '2026-11-30T11:00:00Z' }));
+  check('new snapshot with identical numbers logs nothing', r2.model_history_rows === 0 && mh().length === 4);
+  const changed = [model(1), model(2, { downloads: 25 }), model(3)];
+  const r3 = e.post(payload({ snapshot_id: 'S3', fetched_at: '2026-11-30T12:00:00Z' }, changed));
+  check('only the changed model is logged', r3.model_history_rows === 1 && mh().length === 5 && mh()[4][2] === '2' && mh()[4][5] === 25 && mh()[4][10] === 'changed');
+  const r4 = e.post(payload({ snapshot_id: 'S4', fetched_at: '2026-11-30T13:00:00Z' }, [model(1, { comments: 3 }), model(2, { downloads: 25 }), model(3)]));
+  check('null -> number (comments) counts as a change', r4.model_history_rows === 1 && mh()[5][9] === 3);
+  const r5 = e.post(payload({ snapshot_id: 'S5', fetched_at: '2026-11-30T14:00:00Z' }, [model(1, { comments: 3 }), model(2, { downloads: 25 }), model(3), model(4)]));
+  check('a newly appearing model is logged as first_seen', r5.model_history_rows === 1 && mh()[6][2] === '4' && mh()[6][10] === 'first_seen');
+  const r6 = e.post(payload({ snapshot_id: 'OLD', fetched_at: '2026-11-30T08:00:00Z' }, [model(1, { likes: 999 })]));
+  check('stale snapshot adds no per-model history rows', r6.model_history_rows === 0 && mh().length === 7);
+  const r7 = e.post(payload({ snapshot_id: 'S5', fetched_at: '2026-11-30T14:00:00Z' }));
+  check('duplicate snapshot adds no per-model history rows', r7.already_recorded === true && mh().length === 7);
+  check('genuine zero comments is stored as 0 (not blank)', mh()[4][9] === 0 && mh()[1][9] === 0); }
+{ const e = makeEnv({ preset: { API_Model_History: [['not', 'the', 'right', 'headers']] } }); e.sandbox.setSyncToken(TOKEN);
+  const r = e.post(payload());
+  check('API_Model_History with different headers -> header_mismatch, nothing written', r.error === 'header_mismatch' && JSON.stringify(e.sheets.get('API_Model_History').rows) === JSON.stringify([['not', 'the', 'right', 'headers']])); }
 
 console.log(fails ? `\nsheets: ${fails} FAILED` : '\nsheets: ALL PASSED');
 process.exit(fails ? 1 : 0);

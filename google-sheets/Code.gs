@@ -5,7 +5,7 @@
  * secret once with setSyncToken(). Keep the token private.
  *
  * Safety rules:
- *  - Writes ONLY to the three dedicated API_* tabs. Any other tab is never read, cleared or written.
+ *  - Writes ONLY to the four dedicated API_* tabs (API_Models, API_History, API_Raw, API_Model_History). Any other tab is never read, cleared or written.
  *  - A snapshot that was already recorded changes nothing.
  *  - A snapshot older than the newest recorded one never overwrites API_Models (it is still logged in history).
  *  - If an API_* tab already exists with different headers, nothing is written (header_mismatch).
@@ -13,7 +13,7 @@
  *  - Unknown values stay blank. They are never written as 0.
  */
 
-const API_TABS = { models: 'API_Models', history: 'API_History', raw: 'API_Raw' };
+const API_TABS = { models: 'API_Models', history: 'API_History', raw: 'API_Raw', modelHistory: 'API_Model_History' };
 
 const MODEL_HEADERS = [
   'snapshot_id', 'fetched_at', 'model_id', 'title', 'url', 'type',
@@ -33,6 +33,14 @@ const HISTORY_HEADERS = [
   'models_prints_sum', 'models_prints_missing', 'models_boosts_sum', 'models_boosts_missing',
   'models_collections_sum', 'models_collections_missing', 'models_comments_sum', 'models_comments_missing'
 ];
+
+// Per-model log in long format (like the sheet's existing History_Log). CHANGE-ONLY: a model gets a row
+// the first time it is seen and afterwards only when one of its numbers differs from the previous snapshot.
+const MODEL_HISTORY_HEADERS = [
+  'snapshot_id', 'fetched_at', 'model_id', 'title', 'likes', 'downloads', 'prints', 'boosts',
+  'collections', 'comments', 'change'
+];
+const MODEL_HISTORY_METRICS = ['likes', 'downloads', 'prints', 'boosts', 'collections', 'comments'];
 
 const RAW_HEADERS = ['snapshot_id', 'fetched_at', 'chunk_index', 'payload_json_chunk'];
 
@@ -68,7 +76,8 @@ function doPost(e) {
     const historySheet = getSheet(ss, API_TABS.history, HISTORY_HEADERS);
     const modelSheet = getSheet(ss, API_TABS.models, MODEL_HEADERS);
     const rawSheet = getSheet(ss, API_TABS.raw, RAW_HEADERS);
-    if (!historySheet || !modelSheet || !rawSheet) return output({ ok: false, error: 'header_mismatch' }, 409);
+    const modelHistorySheet = getSheet(ss, API_TABS.modelHistory, MODEL_HISTORY_HEADERS);
+    if (!historySheet || !modelSheet || !rawSheet || !modelHistorySheet) return output({ ok: false, error: 'header_mismatch' }, 409);
 
     // 1. Duplicate check FIRST: a repeated snapshot must change nothing.
     const lastRow = historySheet.getLastRow();
@@ -88,7 +97,28 @@ function doPost(e) {
     const isNewest = fetchedAt.getTime() >= newestRecorded;
 
     // 3. Replace only this integration's own current-model table, and only with the newest data.
+    let modelHistoryRows = 0;
     if (isNewest) {
+      // Previous values (before the table is replaced) -> change-only per-model log.
+      const prev = {};
+      if (modelSheet.getLastRow() > 1) {
+        modelSheet.getRange(2, 1, modelSheet.getLastRow() - 1, MODEL_HEADERS.length).getValues().forEach(r => {
+          if (r[2] !== '') prev[String(r[2])] = r;
+        });
+      }
+      const metricCol = k => MODEL_HEADERS.indexOf(k);
+      const logRows = [];
+      models.models.forEach(m => {
+        const old = prev[String(m.id)];
+        const cur = MODEL_HISTORY_METRICS.map(k => numericOrBlank(m[k]));
+        const changed = !old || MODEL_HISTORY_METRICS.some((k, i) => old[metricCol(k)] !== cur[i]);
+        if (changed) logRows.push([snapshotId, fetchedAt, clean(m.id), clean(m.title)].concat(cur, [old ? 'changed' : 'first_seen']));
+      });
+      if (logRows.length) {
+        modelHistorySheet.getRange(modelHistorySheet.getLastRow() + 1, 1, logRows.length, MODEL_HISTORY_HEADERS.length).setValues(logRows);
+      }
+      modelHistoryRows = logRows.length;
+
       const modelRows = models.models.map(m => [
         snapshotId, fetchedAt, clean(m.id), clean(m.title), clean(m.url),
         clean(m.type), clean(m.license), clean(m.created_at),
@@ -133,7 +163,7 @@ function doPost(e) {
 
     return output({
       ok: true, snapshot_id: snapshotId, models_written: isNewest ? models.models.length : 0,
-      models_table_updated: isNewest, history_rows: Math.max(0, historySheet.getLastRow() - 1)
+      models_table_updated: isNewest, model_history_rows: modelHistoryRows, history_rows: Math.max(0, historySheet.getLastRow() - 1)
     }, 200);
   } catch (err) {
     return output({ ok: false, error: 'server_error', message: String(err && err.message || err) }, 500);
