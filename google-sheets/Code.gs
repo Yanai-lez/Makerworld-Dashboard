@@ -42,6 +42,9 @@ const MODEL_HISTORY_HEADERS = [
 ];
 const MODEL_HISTORY_METRICS = ['likes', 'downloads', 'prints', 'boosts', 'collections', 'comments'];
 
+// Explicit display format for date-time cells, same style as the sheet's existing History_Log.
+const DATETIME_FORMAT = 'yyyy-mm-dd hh:mm:ss';
+
 const RAW_HEADERS = ['snapshot_id', 'fetched_at', 'chunk_index', 'payload_json_chunk'];
 
 function setSyncToken(token) {
@@ -115,7 +118,9 @@ function doPost(e) {
         if (changed) logRows.push([snapshotId, fetchedAt, clean(m.id), clean(m.title)].concat(cur, [old ? 'changed' : 'first_seen']));
       });
       if (logRows.length) {
-        modelHistorySheet.getRange(modelHistorySheet.getLastRow() + 1, 1, logRows.length, MODEL_HISTORY_HEADERS.length).setValues(logRows);
+        const at = modelHistorySheet.getLastRow() + 1;
+        modelHistorySheet.getRange(at, 1, logRows.length, MODEL_HISTORY_HEADERS.length).setValues(logRows);
+        modelHistorySheet.getRange(at, 2, logRows.length, 1).setNumberFormat(DATETIME_FORMAT);
       }
       modelHistoryRows = logRows.length;
 
@@ -132,6 +137,7 @@ function doPost(e) {
       }
       if (modelRows.length) {
         modelSheet.getRange(2, 1, modelRows.length, MODEL_HEADERS.length).setValues(modelRows);
+        modelSheet.getRange(2, 2, modelRows.length, 1).setNumberFormat(DATETIME_FORMAT);
       }
     }
 
@@ -144,6 +150,7 @@ function doPost(e) {
     // With no known value at all the sum is unknown (blank), not 0.
     const sumOf = k => models.models.length - agg[k].missing > 0 ? agg[k].sum : '';
     const p = profile;
+    const historyRow = historySheet.getLastRow() + 1;
     historySheet.appendRow([
       snapshotId, fetchedAt, parseDateOrBlank(body.upstream_fetched_at), booleanOrBlank(body.upstream_cached),
       clean(models.source), models.total,
@@ -155,11 +162,14 @@ function doPost(e) {
       sumOf('collections'), agg.collections.missing, sumOf('comments'), agg.comments.missing
     ]);
 
+    historySheet.getRange(historyRow, 2, 1, 2).setNumberFormat(DATETIME_FORMAT); // fetched_at, upstream_fetched_at
+
     // 5. Raw backup WITHOUT the token.
     const { token, ...safeBody } = body;
     const chunks = JSON.stringify(safeBody).match(/[\s\S]{1,40000}/g) || [''];
     rawSheet.getRange(rawSheet.getLastRow() + 1, 1, chunks.length, 4)
       .setValues(chunks.map((chunk, i) => [snapshotId, fetchedAt, i + 1, chunk]));
+    rawSheet.getRange(rawSheet.getLastRow() - chunks.length + 1, 2, chunks.length, 1).setNumberFormat(DATETIME_FORMAT);
 
     return output({
       ok: true, snapshot_id: snapshotId, models_written: isNewest ? models.models.length : 0,

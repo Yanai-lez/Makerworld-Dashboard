@@ -40,6 +40,15 @@
 ## בדיקה ראשונה (ידנית)
 אחרי הפריסה מרעננים את הדשבורד. בשורת הסטטוס אמורה להופיע הודעת סנכרון. אם מופיע `sheets_write_failed` ליד `unauthorized`, הטוקן ב-Cloudflare שונה מזה שב-Apps Script.
 
+## בדיקה בטוחה בלי לגעת בגיליון המקורי
+1. ב-Google Sheets: File → Make a copy. כל השלבים למעלה (Apps Script, טוקן, Web app) נעשים **בעותק** בלבד.
+2. ב-Cloudflare מגדירים `SHEETS_WEB_APP_URL` של העותק, ובודקים. הלשוניות `API_*` ייווצרו בעותק.
+3. רק אחרי שהכל תקין, אפשר לחזור על ההתקנה בגיליון המקורי.
+
+## מה נבדק בפועל בסביבה (2.12.2026)
+- ב-Worker `makerworld-likes` (נפרס 30.11 10:39 UTC) קיימים רק `API_KEY`, `ALLOWED_ORIGINS`, `MW_USER`. **`SHEETS_WEB_APP_URL` ו-`SHEETS_SYNC_TOKEN` לא קיימים.** גם קוד `/sync` עוד לא נפרס (הוא רק בענף).
+- פריסת Apps Script בגיליון: לא ניתן לבדוק (אין גישה לחשבון Google).
+
 ## לא ידוע / לא נבדק
 - ש-`fetch` מה-Worker עוקב נכון אחרי ההפניה (302) של Apps Script.
 - איך Google Sheets מציג את עמודות הזמן.

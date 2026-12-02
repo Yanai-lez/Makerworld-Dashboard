@@ -11,7 +11,7 @@ function makeEnv({ preset = {} } = {}) {
   const mk = (name, rows = []) => {
     const rowsArr = rows.map(r => [...r]);
     const sh = {
-      name, rows: rowsArr, frozen: 0, clears: 0,
+      name, rows: rowsArr, frozen: 0, clears: 0, formats: [],
       getLastRow: () => rowsArr.length,
       setFrozenRows: n => { sh.frozen = n; },
       getRange(r, c, nr = 1, nc = 1) {
@@ -19,6 +19,7 @@ function makeEnv({ preset = {} } = {}) {
           getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => (rowsArr[r - 1 + i] || [])[c - 1 + j] ?? '')),
           getDisplayValues() { return this.getValues().map(row => row.map(v => String(v ?? ''))); },
           setValues: vals => vals.forEach((row, i) => { rowsArr[r - 1 + i] = rowsArr[r - 1 + i] || []; row.forEach((v, j) => { rowsArr[r - 1 + i][c - 1 + j] = v; }); }),
+          setNumberFormat: f => { sh.formats.push([r, c, nr, nc, f]); },
           clearContent: () => { sh.clears++; for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) if (rowsArr[r - 1 + i]) rowsArr[r - 1 + i][c - 1 + j] = ''; },
         };
       },
@@ -139,6 +140,15 @@ const col = (e, name) => hist(e)[0].indexOf(name);
 { const e = makeEnv({ preset: { API_Model_History: [['not', 'the', 'right', 'headers']] } }); e.sandbox.setSyncToken(TOKEN);
   const r = e.post(payload());
   check('API_Model_History with different headers -> header_mismatch, nothing written', r.error === 'header_mismatch' && JSON.stringify(e.sheets.get('API_Model_History').rows) === JSON.stringify([['not', 'the', 'right', 'headers']])); }
+
+
+// date-time display format is set explicitly (simulated; real Sheets display is NOT verified)
+{ const e = makeEnv(); e.sandbox.setSyncToken(TOKEN); e.post(payload());
+  const fmts = n => e.sheets.get(n).formats;
+  check('API_History fetched_at + upstream columns get an explicit date-time format', fmts('API_History').some(f => f[1] === 2 && f[3] === 2 && f[4] === 'yyyy-mm-dd hh:mm:ss'));
+  check('API_Models fetched_at column formatted', fmts('API_Models').some(f => f[1] === 2 && f[4] === 'yyyy-mm-dd hh:mm:ss'));
+  check('API_Raw fetched_at column formatted', fmts('API_Raw').some(f => f[1] === 2 && f[4] === 'yyyy-mm-dd hh:mm:ss'));
+  check('API_Model_History fetched_at column formatted', fmts('API_Model_History').some(f => f[1] === 2 && f[4] === 'yyyy-mm-dd hh:mm:ss')); }
 
 console.log(fails ? `\nsheets: ${fails} FAILED` : '\nsheets: ALL PASSED');
 process.exit(fails ? 1 : 0);
