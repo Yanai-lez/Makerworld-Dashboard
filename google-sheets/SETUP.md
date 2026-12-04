@@ -30,6 +30,13 @@
 - ערך לא ידוע נשאר ריק. הוא לא נכתב כ-0.
 - סכומי מודלים בהיסטוריה: `*_sum` = סכום הערכים הידועים בלבד, ו-`*_missing` = מספר המודלים בלי ערך.
 
+## הגיליון הרשמי (מקור אמת יחיד)
+- שם: `MakerWorld Analytics - Working Sheet`, מזהה `1yLffsqJxYjy1aYYd5ar309EtkgwKE_imMBu-pNE1lVE` (Google Sheet מקורי). Apps Script צריך להיות מחובר **לגיליון הזה בלבד**. העותקים הישנים (XLSX ו-Sheets) לא בשימוש.
+- לשוניות: `Dashboard`, `Models_Data` (CSV baseline), `Raw_Backup` ו-`History_Log` (היסטוריה קפואה, מוגנות באזהרה), `API_Models` (נכתבת רק ע"י הסנכרון, 20 כותרות זהות ל-`MODEL_HEADERS`), `Models_View`, `Formula_Notes`.
+- `Models_View` מתאים כל דגם לפי `model_id` (עמודה C) מול `API_Models`. אם הדגם קיים שם, הלייקים/הורדות/הדפסות/Boosts נלקחים ממנו (API חי), אחרת מה-CSV baseline. ה-Dashboard קורא רק מ-`Models_View`. ערך חסר נשאר ריק, לא 0.
+- `API_History`, `API_Raw`, `API_Model_History` ייווצרו אוטומטית בסנכרון הראשון. אין להוסיף ידנית לשוניות `API_*` עם כותרות אחרות.
+- **לא הורץ `/sync` מול הגיליון הזה.** המילוי של `API_Models` והצגתו בדשבורד נבדקו רק בסימולציה, לא בסנכרון אמיתי.
+
 ## התקנה
 1. **Apps Script:** בגיליון: Extensions → Apps Script. מדביקים את `Code.gs` ושומרים.
 2. **טוקן:** יוצרים מחרוזת אקראית של 24 תווים לפחות. מוסיפים זמנית `function initializeSyncToken() { setSyncToken('הטוקן'); }`, מריצים פעם אחת, ומוחקים את הפונקציה הזמנית.
