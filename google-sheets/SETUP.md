@@ -52,9 +52,16 @@
 2. ב-Cloudflare מגדירים `SHEETS_WEB_APP_URL` של העותק, ובודקים. הלשוניות `API_*` ייווצרו בעותק.
 3. רק אחרי שהכל תקין, אפשר לחזור על ההתקנה בגיליון המקורי.
 
-## מה נבדק בפועל בסביבה (2.12.2026)
-- ב-Worker `makerworld-likes` (נפרס 30.11 10:39 UTC) קיימים רק `API_KEY`, `ALLOWED_ORIGINS`, `MW_USER`. **`SHEETS_WEB_APP_URL` ו-`SHEETS_SYNC_TOKEN` לא קיימים.** גם קוד `/sync` עוד לא נפרס (הוא רק בענף).
+## מה נבדק בפועל בסביבה (4.12.2026, דרך Cloudflare API, קריאה בלבד)
+- ב-Worker `makerworld-likes` קיימים רק `API_KEY` (secret), `ALLOWED_ORIGINS`, `MW_USER`. **`SHEETS_WEB_APP_URL` ו-`SHEETS_SYNC_TOKEN` לא קיימים**, ולכן `POST /sync` מחזיר כרגע `503 sheets_not_configured` (לא פוגע בדשבורד).
+- הקוד הפרוס (3 פריסות ב-2.12.2026) כבר כולל `/sync`, אבל הוא **גרסה ישנה יותר מ-`main`**: אין בו את יומן השינויים לפי מודל (`API_Model_History`). כדי לקבל אותו צריך לפרוס את `worker/` מ-`main` (workflow `deploy-worker.yml` ידני בלבד ודורש `CLOUDFLARE_API_TOKEN` ו-`CLOUDFLARE_ACCOUNT_ID` כ-GitHub secrets).
 - פריסת Apps Script בגיליון: לא ניתן לבדוק (אין גישה לחשבון Google).
+
+## סדר הפעלה (אחרי אישור)
+1. בגיליון הרשמי `1yLffsqJxYjy1aYYd5ar309EtkgwKE_imMBu-pNE1lVE`: Extensions → Apps Script, להדביק `Code.gs`, להגדיר טוקן, Deploy → Web app, להעתיק את כתובת `/exec`.
+2. להגדיר ב-Worker את `SHEETS_WEB_APP_URL` ו-`SHEETS_SYNC_TOKEN`.
+3. לפרוס את ה-Worker מ-`main`.
+4. לרענן את הדשבורד פעם אחת: אמורות להיווצר `API_History`, `API_Raw`, `API_Model_History` ולהתמלא `API_Models`. אז `Models_View` יעבור ל"API חי" בדגמים שקיימים ב-`API_Models`.
 
 ## לא ידוע / לא נבדק
 - ש-`fetch` מה-Worker עוקב נכון אחרי ההפניה (302) של Apps Script.
