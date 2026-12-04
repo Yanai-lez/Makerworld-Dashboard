@@ -267,6 +267,22 @@ const kpiText = d => d.getElementById('kpis').textContent;
   check('no JS errors in sync scenarios', errors.length === 0);
 }
 
+// 20. blank manual / CSV values stay missing, never 0
+{
+  const { d, w } = await boot();
+  d.getElementById('mName').value = 'Blank Box'; d.getElementById('mLikes').value = ''; d.getElementById('mDown').value = '5'; d.getElementById('mPrints').value = '0';
+  w.mSaveModel();
+  const saved = JSON.parse(w.localStorage.getItem('mw_dashboard_v1')).models.find(x => x.name === 'Blank Box');
+  check('blank manual likes stays null (not 0)', saved && saved.likes === null);
+  check('a typed 0 stays 0', saved && saved.prints === 0 && saved.downloads === 5);
+  const file = new w.File(['name,cat,tags,likes,downloads,prints\nCsv Box,x,a b,,12,'], 'm.csv');
+  const ev = {}; w.FileReader = class { readAsText() { this.result = 'name,cat,tags,likes,downloads,prints\nCsv Box,x,a b,,12,'; setTimeout(() => this.onload(), 0); } };
+  w.mImport({ files: [{ name: 'm.csv' }] });
+  await new Promise(r => setTimeout(r, 50));
+  const csv = JSON.parse(w.localStorage.getItem('mw_dashboard_v1')).models.find(x => x.name === 'Csv Box');
+  check('CSV import keeps blank likes/prints as null', csv && csv.likes === null && csv.prints === null && csv.downloads === 12);
+}
+
 for (const [n, c] of results) console.log((c ? 'PASS ' : 'FAIL ') + n);
 console.log(fails ? `\npage: ${fails} FAILED` : `\npage: ALL PASSED (${results.length} checks)`);
 process.exit(fails ? 1 : 0);
