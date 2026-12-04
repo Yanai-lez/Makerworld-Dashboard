@@ -430,10 +430,11 @@ const avg = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : nu
 const median = arr => { if (!arr.length) return null; const s = [...arr].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : 0); // ONLY for sorting/bar widths; never for totals
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
+const numOrNull = v => (String(v ?? '').trim() !== '' && Number.isFinite(+v) ? +v : null); // blank stays unknown, never 0
 // Known values only: null / undefined / NaN are "unknown", never silently 0. A genuine 0 is kept.
 const vals = (list, key) => list.map(x => x[key]).filter(isNum);
 const sumKnown = (list, key) => { const v = vals(list, key); return { sum: v.reduce((a, b) => a + b, 0), known: v.length, missing: list.length - v.length }; };
-const missNote = n => n > 0 ? bi(` (חסר ב-${n} מודלים)`, ` (missing for ${n} models)`) : '';
+const missNote = n => n > 0 ? bi(n === 1 ? ' (חסר במודל אחד)' : ` (חסר ב-${n} מודלים)`, ` (missing for ${n} ${n === 1 ? 'model' : 'models'})`) : '';
 const ratio = (a, b, d = 2) => (b > 0 ? (a / b).toFixed(d) : null);
 const bi = (he, en) => lang === 'he' ? he : en;
 const badge = kind => {
@@ -839,7 +840,7 @@ function mSaveModel(){
   if (!name) return alert(m.needName);
   const item = { id: $('mId').value || (Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), name,
     cat: $('mCat').value.trim() || 'other', tags: $('mTags').value.trim(),
-    likes: +$('mLikes').value || 0, downloads: +$('mDown').value || 0, prints: +$('mPrints').value || 0 };
+    likes: numOrNull($('mLikes').value), downloads: numOrNull($('mDown').value), prints: numOrNull($('mPrints').value) };
   const i = MS.models.findIndex(x => x.id === item.id);
   i >= 0 ? MS.models[i] = item : MS.models.push(item);
   mSaveLocal(); mClearForm(); renderManual();
@@ -847,7 +848,7 @@ function mSaveModel(){
 function mEditModel(id){
   const item = MS.models.find(x => x.id === id); if (!item) return;
   $('mId').value = item.id; $('mName').value = item.name; $('mCat').value = item.cat; $('mTags').value = item.tags;
-  $('mLikes').value = item.likes; $('mDown').value = item.downloads; $('mPrints').value = item.prints;
+  $('mLikes').value = item.likes ?? ''; $('mDown').value = item.downloads ?? ''; $('mPrints').value = item.prints ?? '';
   $('mName').focus();
 }
 function mDeleteModel(id){
@@ -914,7 +915,7 @@ function mImport(input){
           const r = l.split(',').map(s => s.replace(/^"|"$/g, '').trim());
           if (!r[0]) return;
           MS.models.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: r[0], cat: r[1] || 'other',
-            tags: r[2] || '', likes: +r[3] || 0, downloads: +r[4] || 0, prints: +r[5] || 0 });
+            tags: r[2] || '', likes: numOrNull(r[3]), downloads: numOrNull(r[4]), prints: numOrNull(r[5]) });
         });
       }
       mSaveLocal(); renderAll(); alert(m.ok);
