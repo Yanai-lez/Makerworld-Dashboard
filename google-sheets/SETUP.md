@@ -37,12 +37,13 @@
 - `API_History`, `API_Raw`, `API_Model_History` ייווצרו אוטומטית בסנכרון הראשון. אין להוסיף ידנית לשוניות `API_*` עם כותרות אחרות.
 - **לא הורץ `/sync` מול הגיליון הזה.** המילוי של `API_Models` והצגתו בדשבורד נבדקו רק בסימולציה, לא בסנכרון אמיתי.
 
-## התקנה
-1. **Apps Script:** בגיליון: Extensions → Apps Script. מדביקים את `Code.gs` ושומרים.
-2. **טוקן:** יוצרים מחרוזת אקראית של 24 תווים לפחות. מוסיפים זמנית `function initializeSyncToken() { setSyncToken('הטוקן'); }`, מריצים פעם אחת, ומוחקים את הפונקציה הזמנית.
-3. **פריסה:** Deploy → New deployment → Web app. Execute as: Me. Access: Anyone. מעתיקים את כתובת `/exec`.
-4. **Secrets ב-Cloudflare** ל-Worker `makerworld-likes`: `SHEETS_WEB_APP_URL` (הכתובת) ו-`SHEETS_SYNC_TOKEN` (אותו טוקן).
-5. פריסת ה-Worker והאתר, **רק אחרי אישור**.
+## התקנה (פעולות שדורשות את חשבון Google ו-Cloudflare שלך)
+1. **Apps Script:** פותחים את הגיליון הרשמי → Extensions → Apps Script. מוחקים את התוכן ומדביקים את `google-sheets/Code.gs` במלואו → Save. (הפרויקט חייב להיות מקושר לגיליון: נפתח מתוך הגיליון, לא מ-script.google.com.)
+2. **טוקן (בלי להקליד אותו בשום מקום):** בתפריט הפונקציות בוחרים `createSyncToken` → Run → מאשרים הרשאות (Review permissions → חשבון Google → Advanced → Go to project → Allow). הטוקן נוצר בתוך Apps Script, נשמר ב-Script Properties ומוצג פעם אחת ב-Execution log. מעתיקים אותו ישירות לשלב 4 ולא משתפים אותו בצ'אט. הרצה חוזרת מחליפה את הטוקן.
+3. **פריסה:** Deploy → New deployment → סוג Web app. Execute as: **Me**. Who has access: **Anyone**. Deploy → מעתיקים את ה-Web app URL שמסתיים ב-`/exec`.
+4. **Secrets ב-Cloudflare** (Workers & Pages → `makerworld-likes` → Settings → Variables and Secrets → Add, סוג Secret): `SHEETS_WEB_APP_URL` (כתובת `/exec`) ו-`SHEETS_SYNC_TOKEN` (הטוקן משלב 2). או `npx wrangler secret put SHEETS_SYNC_TOKEN` מתוך `worker/`.
+5. פריסת ה-Worker מ-`main` (workflow `deploy-worker.yml` ידני, או `npx wrangler deploy` מתוך `worker/`), **רק אחרי אישור**.
+6. אחרי כל שינוי ב-`Code.gs`: Deploy → Manage deployments → Edit → New version (אחרת ה-`/exec` ממשיך להריץ את הגרסה הישנה).
 
 ## בדיקה ראשונה (ידנית)
 אחרי הפריסה מרעננים את הדשבורד. בשורת הסטטוס אמורה להופיע הודעת סנכרון. אם מופיע `sheets_write_failed` ליד `unauthorized`, הטוקן ב-Cloudflare שונה מזה שב-Apps Script.

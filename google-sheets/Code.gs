@@ -54,7 +54,31 @@ function setSyncToken(token) {
   PropertiesService.getScriptProperties().setProperty('MW_SYNC_TOKEN', String(token));
 }
 
+// One-time helper: generates a random 64-character token INSIDE Apps Script, stores it in Script Properties and
+// shows it once in the execution log, so it never has to be typed or pasted anywhere else except into the
+// Cloudflare secret SHEETS_SYNC_TOKEN. Running it again replaces (rotates) the token.
+function createSyncToken() {
+  const token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  setSyncToken(token);
+  Logger.log('SYNC TOKEN (copy into the Cloudflare secret SHEETS_SYNC_TOKEN): ' + token);
+}
+
+// Serialises concurrent syncs (e.g. two dashboard tabs refreshing at once) so the history is never duplicated.
 function doPost(e) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(30000);
+  } catch (err) {
+    return output({ ok: false, error: 'busy_try_again' }, 503);
+  }
+  try {
+    return handleSync_(e);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleSync_(e) {
   try {
     const expected = PropertiesService.getScriptProperties().getProperty('MW_SYNC_TOKEN');
     if (!expected) return output({ ok: false, error: 'sync_token_not_configured' }, 500);

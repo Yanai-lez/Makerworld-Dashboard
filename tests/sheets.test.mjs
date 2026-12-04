@@ -4,6 +4,8 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+const lockLog = []; const logLines = [];
+import crypto from 'node:crypto';
 const code = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'google-sheets', 'Code.gs'), 'utf8');
 
 function makeEnv({ preset = {} } = {}) {
@@ -32,9 +34,12 @@ function makeEnv({ preset = {} } = {}) {
     SpreadsheetApp: { getActiveSpreadsheet: () => ({
       getSheetByName: n => { touched.add(n); return sheets.get(n) || null; },
       insertSheet: n => { touched.add(n); const s = mk(n); sheets.set(n, s); return s; } }) },
+    Utilities: { getUuid: () => crypto.randomUUID() },
+    Logger: { log: m => { logLines.push(String(m)); } },
+    LockService: { getScriptLock: () => ({ waitLock() { lockLog.push('wait'); }, releaseLock() { lockLog.push('release'); } }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] ?? null, setProperty: (k, v) => { props[k] = v; } }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ text: t, setMimeType() { return this; } }) },
-    Utilities: { getUuid: () => 'uuid' }, console,
+    console,
   };
   vm.createContext(sandbox); vm.runInContext(code, sandbox);
   return { sandbox, sheets, touched, props,
@@ -149,6 +154,19 @@ const col = (e, name) => hist(e)[0].indexOf(name);
   check('API_Models fetched_at column formatted', fmts('API_Models').some(f => f[1] === 2 && f[4] === 'yyyy-mm-dd hh:mm:ss'));
   check('API_Raw fetched_at column formatted', fmts('API_Raw').some(f => f[1] === 2 && f[4] === 'yyyy-mm-dd hh:mm:ss'));
   check('API_Model_History fetched_at column formatted', fmts('API_Model_History').some(f => f[1] === 2 && f[4] === 'yyyy-mm-dd hh:mm:ss')); }
+
+// every sync takes the script lock and always releases it
+{ lockLog.length = 0; const e = makeEnv(); e.sandbox.setSyncToken(TOKEN); e.post(payload());
+  check('doPost waits for the script lock and releases it', lockLog.join() === 'wait,release');
+  lockLog.length = 0; e.post(payload({ token: 'wrong-token-wrong-token-xx' }));
+  check('lock is released even on an unauthorized request', lockLog.join() === 'wait,release'); }
+
+// createSyncToken: random, long, stored, never written to a sheet
+{ const e = makeEnv(); logLines.length = 0; e.sandbox.createSyncToken();
+  const tok = (logLines[0] || '').split(': ')[1] || '';
+  check('createSyncToken makes a 64-char token and logs it once', /^[0-9a-f]{64}$/.test(tok) && logLines.length === 1);
+  check('the generated token authorizes a sync', e.post(payload({ token: tok })).ok === true);
+  check('the generated token is not written to any sheet', ![...e.sheets.values()].some(sh => JSON.stringify(sh.rows).includes(tok))); }
 
 console.log(fails ? `\nsheets: ${fails} FAILED` : '\nsheets: ALL PASSED');
 process.exit(fails ? 1 : 0);
