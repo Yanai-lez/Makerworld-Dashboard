@@ -48,10 +48,10 @@
 ## בדיקה ראשונה (ידנית)
 אחרי הפריסה מרעננים את הדשבורד. בשורת הסטטוס אמורה להופיע הודעת סנכרון. אם מופיע `sheets_write_failed` ליד `unauthorized`, הטוקן ב-Cloudflare שונה מזה שב-Apps Script.
 
-## בדיקה בטוחה בלי לגעת בגיליון המקורי
-1. ב-Google Sheets: File → Make a copy. כל השלבים למעלה (Apps Script, טוקן, Web app) נעשים **בעותק** בלבד.
-2. ב-Cloudflare מגדירים `SHEETS_WEB_APP_URL` של העותק, ובודקים. הלשוניות `API_*` ייווצרו בעותק.
-3. רק אחרי שהכל תקין, אפשר לחזור על ההתקנה בגיליון המקורי.
+## בטיחות הסנכרון בגיליון הרשמי
+- אין צורך בעותק בדיקה. הסנכרון כותב **רק** ללשוניות `API_*` (`API_Models`, `API_History`, `API_Raw`, `API_Model_History`). `Dashboard`, `Models_Data`, `Models_View`, `Raw_Backup` ו-`History_Log` לא נקראות ולא נכתבות על ידו.
+- אם הכותרות של לשונית `API_*` שונות, לא נכתב דבר (`header_mismatch`). צילום שכבר נשמר לא משנה כלום.
+- הארכיון המקורי של הגיליון נשאר בלי שינוי, ואין ליצור עותקים נוספים.
 
 ## מה נבדק בפועל בסביבה (4.12.2026, דרך Cloudflare API, קריאה בלבד)
 - ב-Worker `makerworld-likes` קיימים `API_KEY`, `SHEETS_SYNC_TOKEN`, `SHEETS_WEB_APP_URL` (secrets) ו-`ALLOWED_ORIGINS`, `MW_USER`. אי אפשר לקרוא ערכי secrets, ולכן לא נבדק שהכתובת והטוקן **נכונים**, רק שהם קיימים.
