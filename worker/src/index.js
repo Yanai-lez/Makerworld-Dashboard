@@ -122,7 +122,19 @@ async function upstreamGet(env, path, params) {
   }
 }
 
-async function getProfile(env, ctx, user, force) {
+// Concurrent requests (several tabs, or page load + /sync arriving together) share ONE upstream fetch instead of
+// each paying api.sh credits while the cache is still empty. Per-isolate only: it cannot coordinate across isolates.
+const inflight = new Map();
+function shareInflight(key, fn) {
+  if (inflight.has(key)) return inflight.get(key);
+  const p = Promise.resolve().then(fn).finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
+}
+const getProfile = (env, ctx, user, force) => shareInflight('profile:' + user, () => getProfileUncoalesced(env, ctx, user, force));
+const getModels = (env, ctx, user, force) => shareInflight('models:' + user, () => getModelsUncoalesced(env, ctx, user, force));
+
+async function getProfileUncoalesced(env, ctx, user, force) {
   const cache = caches.default;
   const cacheKey = new Request('https://cache.local/profile/' + encodeURIComponent(user));
 
@@ -203,7 +215,7 @@ async function fetchAllModelsOfType(env, user, type) {
     upstream_fetched_at: allStamped ? oldestAt : null, upstream_cached: cachedKnown ? anyCached : null };
 }
 
-async function getModels(env, ctx, user, force) {
+async function getModelsUncoalesced(env, ctx, user, force) {
   const cache = caches.default;
   // v3 includes creator.level; bypass older cached model responses that did not retain it.
   const cacheKey = new Request('https://cache.local/models-v3/' + encodeURIComponent(user));

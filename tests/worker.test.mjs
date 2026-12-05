@@ -164,6 +164,20 @@ r = await post('/sync', undefined, envS);
 check('/sync payload carries api.sh timestamps when known', scriptCalls[0].upstream_fetched_at === '2026-11-30T07:00:00Z' && scriptCalls[0].upstream_cached === true);
 stampMode = null;
 
+// concurrent cold requests share one upstream fetch (no triple credit spend)
+reset(); stampMode = null;
+const burst = await Promise.all([get('/profile'), get('/profile'), get('/models'), get('/models'), get('/models')]);
+check('5 concurrent cold requests all succeed', burst.every(b => b.status === 200));
+check('concurrent cold requests cost ONE profile + ONE models fetch (4 api.sh calls)', apiCalls === 4);
+check('concurrent requests return identical snapshots', burst[2].body.fetched_at === burst[3].body.fetched_at && burst[3].body.fetched_at === burst[4].body.fetched_at);
+reset(); scriptCalls = [];
+const syncs = await Promise.all([post('/sync', undefined, envS), post('/sync', undefined, envS), post('/sync', undefined, envS)]);
+check('3 concurrent /sync calls use one snapshot and one api.sh fetch set', apiCalls === 4 && new Set(scriptCalls.map(c => c.snapshot_id)).size === 1);
+reset();
+await get('/profile');
+apiCalls = 0; await get('/profile');
+check('in-flight sharing does not stop later cache hits', apiCalls === 0);
+
 globalThis.fetch = realFetch;
 console.log(fails ? `\nworker: ${fails} FAILED` : '\nworker: ALL PASSED');
 process.exit(fails ? 1 : 0);
