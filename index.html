@@ -456,9 +456,10 @@ function saveSnap(p, m){
     const last = snaps[snaps.length - 1];
     const at = Date.now();
     if (last && at - last.t < 10 * 60 * 1000) return; // at most one per 10 min
+    if (last && p.fetched_at && last.src === p.fetched_at) return; // same Worker data as the last snapshot (served from cache): not a new data point
     snaps.push({ t: at, followers: p.followers, following: p.following, likes: p.likes_received,
       downloads: p.downloads_received, boosts: p.boosts_received, collections: p.collections_received,
-      models: m ? m.total : null });
+      models: m ? m.total : null, src: p.fetched_at || null });
     lsSet(SNAP_KEY, JSON.stringify(snaps.slice(-MAX_SNAPS)));
   } catch {}
 }

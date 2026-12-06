@@ -294,6 +294,16 @@ const kpiText = d => d.getElementById('kpis').textContent;
   check('group counts both models, average 20', fid.length === 1 && fid[0][1] === '2' && fid[0][2] === '20');
 }
 
+// 22. a refresh that returns the SAME Worker data (cache hit) does not add a duplicate trend snapshot
+{
+  const old = Date.now() - 3600000;
+  const seed = { mw_analytics_snapshots_v2: JSON.stringify([{ t: old, followers: 1, following: 1, likes: 1, downloads: 1, boosts: 1, collections: 1, models: 1, src: 'SAME' }]) };
+  const same = await boot({ seed, profileData: { ...profile, fetched_at: 'SAME' } });
+  check('same Worker data adds no new snapshot', JSON.parse(same.w.localStorage.getItem('mw_analytics_snapshots_v2')).length === 1);
+  const fresh = await boot({ seed, profileData: { ...profile, fetched_at: 'NEW' } });
+  check('different Worker data adds a snapshot', JSON.parse(fresh.w.localStorage.getItem('mw_analytics_snapshots_v2')).length === 2);
+}
+
 for (const [n, c] of results) console.log((c ? 'PASS ' : 'FAIL ') + n);
 console.log(fails ? `\npage: ${fails} FAILED` : `\npage: ALL PASSED (${results.length} checks)`);
 process.exit(fails ? 1 : 0);
