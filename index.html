@@ -551,7 +551,7 @@ function renderOverview(){
   // [label, value, badge kind, extra note]
   const cards = [
     [k.followers, p.followers], [k.following, p.following], [k.likes, p.likes_received],
-    [k.downloadsGross, p.downloads_received, 'api'], [k.downloadsNet, modelDownloads, 'calc', missNote(dlAgg ? dlAgg.missing : 0)],
+    [k.downloadsGross, p.downloads_received, 'api', bi('לא תואם למונה ההורדות שמוצג בפרופיל MakerWorld וב-Creator Center (נבדק מול צילומי מסך)', 'Does not match the downloads counter shown on the MakerWorld profile and in Creator Center (checked against screenshots)')], [k.downloadsNet, modelDownloads, 'calc', missNote(dlAgg ? dlAgg.missing : 0)],
     [k.printsGross, grossPrints, 'manual', grossPrints === null ? '' : (grossAt ? bi('הוזן ב-', 'entered on ') + grossAt : '')],
     [k.printsNet, modelPrints, 'calc', missNote(prAgg ? prAgg.missing : 0)],
     [k.boosts, p.boosts_received], [k.collections, p.collections_received], [k.level, currentLevel], [k.models, models ? models.total : null]

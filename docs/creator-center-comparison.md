@@ -113,3 +113,24 @@ Profile: likes 1,065, downloads 10,712, collections 3,078, boosts 32. Sum of the
 | downloads | 8,870 | 8,892 | +22 |
 
 Correction to the earlier reading: the profile likes counter went DOWN (1,067 to 1,065) while the 27 models gained a like, so the removed models' counters are not frozen (they can lose likes). Therefore removed models can still change the profile totals, and the growth of the downloads gap can come from them. This does not explain the size of the downloads gap: identified removed models show about 1,306 downloads versus a gap of 8,892 (about 7,586 unexplained).
+
+## Screenshots of the live MakerWorld profile and Creator Center (owner, 2026-12-06 20:02 and 20:04)
+
+Profile page (all-time): 122 followers, 18 following, boosts 32, likes 1.1k, downloads 3.2k, prints 2.5k; tab "3D Models (31)"; pinned models show likes/boosts/downloads/prints: 78/3/237/108, 63/7/463/214, 72/5/321/174.
+Creator Center, Model Data, range 2025/12/05-2026/12/05 (one year, UTC): boosts 32, followers 122, likes 1.1k, collects 3.1k, prints 2.5k, downloads 3.1k, views 58.2k, impressions 1.5M.
+
+Reconciliation (API 17:55Z sums for the 27 models + identified removed models, rounded values marked ~):
+
+| Metric | 27 models (API) | identified removed models | Total | MakerWorld shows |
+|---|---|---|---|---|
+| downloads | 1,820 | ~1,306 | ~3,126 | 3.2k profile, 3.1k Creator Center |
+| prints | 1,211 | ~1,200 + 11 | ~2,420 | 2.5k |
+| likes | 668 | 398 | 1,066 | 1.1k (API profile: 1,065) |
+| boosts | 26 | 6 | 32 | 32 |
+| collections | 1,379 | ~1,625 | ~3,004 | 3.1k (API profile: 3,078) |
+
+Findings:
+- MakerWorld itself shows 31 models (27 in the API + 4 removed), and its totals agree with API per-model sums plus the removed models, within rounding.
+- The API profile fields likes_received (1,065), collections_received (3,078), boosts_received (32), followers (122) match what MakerWorld shows.
+- The API profile field **downloads_received (10,712) does NOT match** the MakerWorld downloads counter (3.2k profile / 3.1k Creator Center). It is the outlier; what it counts is unknown. The earlier "unexplained 7.5k downloads" came from this field, not from the models.
+- Date range: the Creator Center screenshot shows a one-year range ending on the capture date, so a one-year selection exists. The range used in the old 2026-11-30 notes (month vs year) remains unverifiable and no longer matters for the reconciliation.
