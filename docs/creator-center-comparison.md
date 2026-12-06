@@ -76,3 +76,5 @@ Comparison with the constant gaps (profile minus the 27 listed models, 2026-12-0
 | downloads | 8,870 | about 1,300 (rounded) | roughly 7,500 (and the gap is still growing) |
 
 Reading: one removed model accounts for almost all of the likes and boosts gaps, which strongly supports the removed-models explanation for those counters. It does not account for the downloads gap. Its exact ID is still needed (open the model page and copy the URL).
+
+Model ID supplied by the owner: **3302004** (link `makerworld.com/models/3302004`). Verified: this ID is not among the 27 IDs the API returns. The page could not be fetched from the sandbox, so title/counters/status for this ID are not independently confirmed. By ID order it falls between 3269778 (2026-09-06) and 3302947 (2026-09-13); that placement is an inference from ID ordering, not a recorded date.
