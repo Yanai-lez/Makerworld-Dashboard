@@ -60,3 +60,19 @@ One row per model, **including removed/deleted ones**, for the widest range avai
 4. Check: downloads of removed models versus the 8,870 gap. If they explain only a small part, the profile downloads counter uses a different definition than model `downloads`.
 5. For the 27 shared models, compare export downloads/prints with API values (different definitions show as a constant ratio).
 Do not edit `History_Log`, `Models_Data` or `Raw_Backup`; put the export in a new tab or file.
+
+## Update 2026-12-06: first removed model identified (owner's phone screenshot, 19:47 local)
+
+Model page "Wet Filament Test Stick - 0.5g Moisture Test" (creator Yanai), still viewable in the MakerWorld app, no longer in the API list.
+Shown counters: likes 389 (exact), collections about 1.6K (rounded), downloads about 1.3K (rounded), prints about 1.2K (rounded), comments 0. The owner states it also holds 6 boosts (not visible on the page). Model ID and exact collection/download counts are not visible in the screenshot.
+
+Comparison with the constant gaps (profile minus the 27 listed models, 2026-12-06):
+
+| Metric | Gap | This model | Left for the other 3 removed models |
+|---|---|---|---|
+| likes | 400 | 389 | 11 |
+| boosts | 6 | 6 (owner-stated) | 0 |
+| collections | 1,700 | about 1,600 (rounded) | roughly 50 to 150 |
+| downloads | 8,870 | about 1,300 (rounded) | roughly 7,500 (and the gap is still growing) |
+
+Reading: one removed model accounts for almost all of the likes and boosts gaps, which strongly supports the removed-models explanation for those counters. It does not account for the downloads gap. Its exact ID is still needed (open the model page and copy the URL).
