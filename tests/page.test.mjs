@@ -283,6 +283,17 @@ const kpiText = d => d.getElementById('kpis').textContent;
   check('CSV import keeps blank likes/prints as null', csv && csv.likes === null && csv.prints === null && csv.downloads === 12);
 }
 
+// 21. tags differing only by case, or repeated inside one model, form ONE group counted once per model
+{
+  const mk = (id, dl, tags) => ({ ...mkModel(id), id: String(id), title: 'T' + id, downloads: dl, tags });
+  const md = { ...models, total: 3, models: [mk(1, 10, ['Fidget']), mk(2, 30, ['fidget']), mk(3, 50, ['Y'])] };
+  const { d, w } = await boot({ modelsData: md });
+  w.renderAnalytics();
+  const fid = [...d.querySelectorAll('#patterns tr')].map(r => [...r.children].map(c => c.textContent.trim())).filter(c => c[0] === 'fidget');
+  check('"Fidget" and "fidget" form one tag group', fid.length === 1);
+  check('group counts both models, average 20', fid.length === 1 && fid[0][1] === '2' && fid[0][2] === '20');
+}
+
 for (const [n, c] of results) console.log((c ? 'PASS ' : 'FAIL ') + n);
 console.log(fails ? `\npage: ${fails} FAILED` : `\npage: ALL PASSED (${results.length} checks)`);
 process.exit(fails ? 1 : 0);

@@ -429,6 +429,8 @@ const fmtDate = s => { const d = new Date(s); return isNaN(d) ? '—' : d.toLoca
 const safeUrl = u => /^https:\/\//i.test(String(u || '')) ? u : '#';
 const avg = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
 const median = arr => { if (!arr.length) return null; const s = [...arr].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+// Tags: the API returns case variants ("Fidget"/"fidget") and repeats inside one model. Group case-insensitively, once per model.
+const normTags = m => [...new Set((m.tags || []).map(t => String(t).trim().toLowerCase()).filter(Boolean))];
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : 0); // ONLY for sorting/bar widths; never for totals
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 const numOrNull = v => (String(v ?? '').trim() !== '' && Number.isFinite(+v) ? +v : null); // blank stays unknown, never 0
@@ -633,7 +635,7 @@ function renderModelGrid(){
       x.featured ? `<span class="pill ok">${esc(t.fFlag.featured)}</span>` : '',
       x.contest != null ? `<span class="pill">${esc(t.fFlag.contest)}</span>` : ''
     ].join('');
-    const tags = (x.tags || []).slice(0, 4).map(tg => '#' + esc(tg)).join(' ');
+    const tags = normTags(x).slice(0, 4).map(tg => '#' + esc(tg)).join(' ');
     return `<article class="mcard">
       <a href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener noreferrer"><img src="${esc(safeUrl(x.cover))}" alt="${esc(x.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"></a>
       <div class="body">
@@ -689,7 +691,7 @@ function renderAnalytics(){
   const med = median(vals(M, 'downloads'));
   const groupStats = items => ({ n: items.length, dl: avg(vals(items, 'downloads')), lk: avg(vals(items, 'likes')) });
   const tagMap = {};
-  M.forEach(x => (x.tags || []).forEach(tg => { (tagMap[tg] = tagMap[tg] || []).push(x); }));
+  M.forEach(x => normTags(x).forEach(tg => { (tagMap[tg] = tagMap[tg] || []).push(x); }));
   const tagRows = Object.entries(tagMap).filter(([, arr]) => arr.length >= 2)
     .map(([tg, arr]) => ({ key: tg, ...groupStats(arr) })).sort((a, b) => (b.dl ?? -1) - (a.dl ?? -1)).slice(0, 12);
   const typeRows = ['3d','2d'].map(tp => ({ key: tp, ...groupStats(M.filter(x => x.type === tp)) })).filter(r => r.n > 0);
@@ -801,7 +803,7 @@ function renderInsights(){
       out.push({ s: t.ins.topShare(n, sorted.length), data: true });
     }
     const tagMap = {};
-    M.forEach(x => (x.tags || []).forEach(tg => { (tagMap[tg] = tagMap[tg] || []).push(x); }));
+    M.forEach(x => normTags(x).forEach(tg => { (tagMap[tg] = tagMap[tg] || []).push(x); }));
     const tagAvg = Object.entries(tagMap).filter(([, a]) => a.length >= 2)
       .map(([tg, a]) => ({ tg, n: a.length, dl: avg(vals(a, 'downloads')) })).filter(r => r.dl !== null);
     const overall = avg(vals(M, 'downloads')) ?? 0;
