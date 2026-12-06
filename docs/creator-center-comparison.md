@@ -1,0 +1,62 @@
+# Identifying the removed models (Creator Center vs API)
+
+Status as of 2026-12-06. Nothing below is invented; every number has a source.
+
+## What is known
+
+- Creator Center listed **31 models**; the API list (`/user/models`) returns **27** (`total` = 27, pagination verified).
+  Source: commit notes of 2026-11-30 (69cda45, 27f42e4). The owner confirms that some models were removed.
+- **The 4 models are NOT identified.** No file, commit, CSV, sheet, log or screenshot in this project contains their names, IDs or statistics.
+  Every CSV, Drive copy and API snapshot contains exactly the same 27 IDs (verified by ID comparison).
+- Date range of the Creator Center view is documented inconsistently:
+  commit 69cda45 (30.11 12:51) says 29.10-29.11.2026 (one month); commits f7ac4de/27f42e4 (30.11, later) say 29.11.2025-29.11.2026 (one year).
+  It cannot be resolved from the repository. Only the Creator Center export itself can settle it.
+
+## Recovered historical data points (profile counters)
+
+| When | followers | likes | downloads | collections | boosts | Source |
+|---|---|---|---|---|---|---|
+| 2026-11-30 ~12:13 (local) | 120 | 1,051 | 10,259 | 3,040 | 31 | owner's phone screenshot of the site |
+| 2026-12-05 18:49Z | 121 | 1,066 | 10,643 | 3,074 | 32 | `API_History` |
+| 2026-12-06 12:46Z | 122 | 1,067 | 10,686 | 3,078 | 32 | `API_History` |
+
+Sums over the 27 current models: 2026-11-30 10:30Z (raw `/models` JSON): likes 650, downloads 1,729, collections 1,336, boosts 25, prints 1,151.
+2026-12-06: likes 667, downloads 1,816, collections 1,378, boosts 26, prints 1,208.
+
+| Gap (profile - sum of 27 models) | 2026-11-30 | 2026-12-05 | 2026-12-06 |
+|---|---|---|---|
+| likes | 401 | 400 | 400 |
+| collections | 1,704 | 1,700 | 1,700 |
+| boosts | 6 | 6 | 6 |
+| downloads | 8,530 | 8,835 | 8,870 |
+
+Reading: likes/collections/boosts gaps are essentially constant over 6 days (consistent with a fixed stock that does not belong to the 27 models, e.g. removed models; not proven).
+The downloads gap grows: from 11-30 to 12-06 profile +427, models +87 (ratio about 4.9). Removed models alone cannot explain growth.
+
+Creator Center values quoted in an earlier task note (range uncertain): downloads about 3,100, prints about 2,400. Both exceed the API's lifetime sums for the 27 models (1,729 / 1,151), whatever the range.
+
+## What the Creator Center export must contain
+
+One row per model, **including removed/deleted ones**, for the widest range available (state the exact range and the export date):
+
+| Field | Why |
+|---|---|
+| model_id (or URL) | the only reliable join key to the API list |
+| title | sanity check |
+| status (published / removed / hidden, if shown) | identifies the removed models |
+| created_at | to place it in the timeline |
+| downloads | to compare with API `downloads` and the profile total |
+| likes | profile likes gap (about 400) |
+| collections | profile collections gap (about 1,700) |
+| boosts | profile boosts gap (6) |
+| prints | extra reconciliation |
+| (profile totals shown on the same screen, with date and range) | to compare with the API profile counters |
+
+## Comparison to run once the export exists (no paid API call needed)
+
+1. Join on model_id with `API_Models`. Models only in the export = the removed models (expected 4).
+2. For each removed model record downloads / likes / collections / boosts.
+3. Check: sum over removed models of likes, collections, boosts versus the constant gaps (about 400 / 1,700 / 6).
+4. Check: downloads of removed models versus the 8,870 gap. If they explain only a small part, the profile downloads counter uses a different definition than model `downloads`.
+5. For the 27 shared models, compare export downloads/prints with API values (different definitions show as a constant ratio).
+Do not edit `History_Log`, `Models_Data` or `Raw_Backup`; put the export in a new tab or file.
