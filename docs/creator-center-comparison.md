@@ -84,8 +84,19 @@ Model ID supplied by the owner: **3302004** (link `makerworld.com/models/3302004
 | Model ID | Title (as stated by the owner) | In the API list? | Counters |
 |---|---|---|---|
 | 3302004 | Wet Filament Test Stick - 0.5g Moisture Test | no (verified by ID) | from screenshot, see above |
-| 3269748 | IKEA SKADIS Caliper Holder | no (verified by ID) | not provided yet |
-| 3291682 | Bambu Lab A1 Silicone Sock Holder for SKADIS | no (verified by ID) | not provided yet |
+| 3269748 | IKEA SKADIS Caliper Holder | no (verified by ID) | screenshot 19:53: likes 8, collections 25, downloads 6, prints 11, comments 0 |
+| 3291682 | Bambu Lab A1 Silicone Sock Holder for SKADIS | no (verified by ID) | owner-stated: 1 like; other counters not provided |
 | unknown | the owner says all its counters are 0, so it cannot contribute to any gap | n/a | 0 (owner-stated, ID and title not recorded) |
 
 Titles and the "all zeros" statement come from the owner; the pages could not be fetched from the sandbox. Counters for 3269748 and 3291682 are still needed (likes, collections, downloads, prints, boosts) to see whether they close the remaining gaps (likes 11, collections about 50 to 150, downloads about 7,500).
+
+## Reconciliation with the identified removed models (2026-12-06)
+
+| Metric | Gap | Sum over identified removed models | Left unexplained |
+|---|---|---|---|
+| likes | 400 | 389 + 8 + 1 = 398 | 2 |
+| boosts | 6 | 6 (owner-stated, 3302004) | 0 |
+| collections | 1,700 | about 1,600 (rounded, 3302004) + 25 = about 1,625; 3291682 unknown | about 25 to 125 (rounding) |
+| downloads | 8,870 | about 1,300 (rounded) + 6 = about 1,306; 3291682 unknown | about 7,560 |
+
+Reading: likes and boosts gaps are explained to within 2 and 0 by the removed models; collections almost. The downloads gap is NOT: the removed models' visible downloads (about 1.3K) cover roughly 15% of it, and the gap is still growing while these models are removed. So the profile downloads counter measures something other than the sum of model downloads (or counts a population not visible in the app). Which one cannot be determined without MakerWorld/api.sh documentation. Counters shown in the app are rounded for large values (1.2K, 1.3K, 1.6K).
