@@ -78,3 +78,14 @@ Comparison with the constant gaps (profile minus the 27 listed models, 2026-12-0
 Reading: one removed model accounts for almost all of the likes and boosts gaps, which strongly supports the removed-models explanation for those counters. It does not account for the downloads gap. Its exact ID is still needed (open the model page and copy the URL).
 
 Model ID supplied by the owner: **3302004** (link `makerworld.com/models/3302004`). Verified: this ID is not among the 27 IDs the API returns. The page could not be fetched from the sandbox, so title/counters/status for this ID are not independently confirmed. By ID order it falls between 3269778 (2026-09-06) and 3302947 (2026-09-13); that placement is an inference from ID ordering, not a recorded date.
+
+## Update 2026-12-06 (later): three of the four removed models identified by the owner
+
+| Model ID | Title (as stated by the owner) | In the API list? | Counters |
+|---|---|---|---|
+| 3302004 | Wet Filament Test Stick - 0.5g Moisture Test | no (verified by ID) | from screenshot, see above |
+| 3269748 | IKEA SKADIS Caliper Holder | no (verified by ID) | not provided yet |
+| 3291682 | Bambu Lab A1 Silicone Sock Holder for SKADIS | no (verified by ID) | not provided yet |
+| unknown | the owner says all its counters are 0, so it cannot contribute to any gap | n/a | 0 (owner-stated, ID and title not recorded) |
+
+Titles and the "all zeros" statement come from the owner; the pages could not be fetched from the sandbox. Counters for 3269748 and 3291682 are still needed (likes, collections, downloads, prints, boosts) to see whether they close the remaining gaps (likes 11, collections about 50 to 150, downloads about 7,500).
