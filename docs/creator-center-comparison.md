@@ -100,3 +100,16 @@ Titles and the "all zeros" statement come from the owner; the pages could not be
 | downloads | 8,870 | about 1,300 (rounded) + 6 = about 1,306; 3291682 unknown | about 7,560 |
 
 Reading: likes and boosts gaps are explained to within 2 and 0 by the removed models; collections almost. The downloads gap is NOT: the removed models' visible downloads (about 1.3K) cover roughly 15% of it, and the gap is still growing while these models are removed. So the profile downloads counter measures something other than the sum of model downloads (or counts a population not visible in the app). Which one cannot be determined without MakerWorld/api.sh documentation. Counters shown in the app are rounded for large values (1.2K, 1.3K, 1.6K).
+
+## Fresh snapshot 2026-12-06 17:55Z (`upstream_cached` = FALSE, after the owner pressed refresh)
+
+Profile: likes 1,065, downloads 10,712, collections 3,078, boosts 32. Sum of the 27 models: likes 668, downloads 1,820, collections 1,379, boosts 26.
+
+| Gap | 12-06 12:46Z | 12-06 17:55Z | Change |
+|---|---|---|---|
+| likes | 400 | 397 | -3 |
+| collections | 1,700 | 1,699 | -1 |
+| boosts | 6 | 6 | 0 |
+| downloads | 8,870 | 8,892 | +22 |
+
+Correction to the earlier reading: the profile likes counter went DOWN (1,067 to 1,065) while the 27 models gained a like, so the removed models' counters are not frozen (they can lose likes). Therefore removed models can still change the profile totals, and the growth of the downloads gap can come from them. This does not explain the size of the downloads gap: identified removed models show about 1,306 downloads versus a gap of 8,892 (about 7,586 unexplained).
