@@ -177,16 +177,20 @@ const kpiText = d => d.getElementById('kpis').textContent;
   check('no JS errors when a whole metric is null', errors.length === 0);
 }
 
-// 13. manually entered gross prints are labelled as manual
+// 13. gross prints = net + fixed removed-model prints, clearly labelled
 {
-  const { d } = await boot({ seed: { mw_gross_prints: '2400', mw_gross_prints_at: '2026-11-30T10:00:00Z' } });
-  const gp = [...d.querySelectorAll('#kpis .kpi')].find(c => c.textContent.includes('הדפסות · ברוטו'));
-  check('gross prints KPI shows the saved number', gp && gp.querySelector('.v').textContent.replace(/\D/g, '') === '2400');
-  check('gross prints KPI carries a "manually entered" badge', gp && gp.querySelector('.badge.manual') && /הוזן ידנית/.test(gp.textContent));
-  check('gross prints KPI shows the entry date', gp && /הוזן ב-/.test(gp.textContent));
-  const { d: d2 } = await boot();
+  const { d } = await boot();
+  const kp = [...d.querySelectorAll('#kpis .kpi')];
+  const gp = kp.find(c => c.textContent.includes('הדפסות · ברוטו'));
+  const pn = kp.find(c => c.textContent.includes('הדפסות · נטו'));
+  const net = Number(pn.querySelector('.v').textContent.replace(/\D/g, ''));
+  check('gross prints = net prints + 1,251', gp && Number(gp.querySelector('.v').textContent.replace(/\D/g, '')) === net + 1251);
+  check('gross prints note explains the removed-model figure', gp && /ממודלים שהוסרו/.test(gp.textContent));
+  check('no manual gross-prints form remains', !d.getElementById('grossPrintsInput'));
+  const m = clone(models); m.models[0].prints = null;
+  const { d: d2 } = await boot({ modelsData: m });
   const gp2 = [...d2.querySelectorAll('#kpis .kpi')].find(c => c.textContent.includes('הדפסות · ברוטו'));
-  check('gross prints is "—" (not 0) when nothing was entered', gp2 && gp2.querySelector('.v').textContent.trim() === '—');
+  check('gross prints is "—" when a model value is missing', gp2 && gp2.querySelector('.v').textContent.trim() === '—');
   check('profile downloads_received is not shown as a KPI card', ![...d.querySelectorAll('#kpis .kpi')].some(c => c.textContent.includes('הורדות · שדה פרופיל')));
 }
 

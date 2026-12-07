@@ -539,20 +539,22 @@ function renderOverview(){
   const dlAgg = modelAgg('downloads'), prAgg = modelAgg('prints');
   const modelDownloads = dlAgg && dlAgg.known ? dlAgg.sum : null;
   const modelPrints = prAgg && prAgg.known ? prAgg.sum : null;
-  const grossPrintsRaw = lsGet('mw_gross_prints');
-  const grossPrints = grossPrintsRaw !== null && grossPrintsRaw.trim() !== '' && Number.isFinite(Number(grossPrintsRaw))
-    ? Number(grossPrintsRaw) : null;
+  // Gross prints = net (sum of models the API returns) + prints of the models
+  // removed from MakerWorld. The removed models' value is a fixed figure the
+  // owner read from Creator Center on 2026-12-07 (Wet Filament Test Stick 1,240
+  // + IKEA SKÅDIS Caliper Holder 11; two other removed models have 0). It is
+  // not fetched live, so it is labelled as such.
+  const REMOVED_PRINTS = 1251;
+  const grossPrints = modelPrints !== null && prAgg.missing === 0 ? modelPrints + REMOVED_PRINTS : null;
   // Prefer the profile's direct level; fall back to the same creator level
   // exposed on the user's published models. Never hardcode a level.
   const currentLevel = typeof p.level === 'number' ? p.level
     : (typeof models?.creator_level === 'number' ? models.creator_level : null);
-  const grossAtRaw = lsGet('mw_gross_prints_at');
-  const grossAt = grossAtRaw && !isNaN(new Date(grossAtRaw)) ? fmtDate(grossAtRaw) : null;
   // [label, value, badge kind, extra note]
   const cards = [
     [k.followers, p.followers], [k.following, p.following], [k.likes, p.likes_received],
     [k.downloadsNet, modelDownloads, 'calc', missNote(dlAgg ? dlAgg.missing : 0)],
-    [k.printsGross, grossPrints, 'manual', grossPrints === null ? '' : (grossAt ? bi('הוזן ב-', 'entered on ') + grossAt : '')],
+    [k.printsGross, grossPrints, 'calc', grossPrints === null ? '' : bi('נטו + ' + fmt(REMOVED_PRINTS) + ' ממודלים שהוסרו (נתון קבוע מ-Creator Center, 07.12.2026)', 'net + ' + fmt(REMOVED_PRINTS) + ' from removed models (fixed figure from Creator Center, 2026-12-07)')],
     [k.printsNet, modelPrints, 'calc', missNote(prAgg ? prAgg.missing : 0)],
     [k.boosts, p.boosts_received], [k.collections, p.collections_received], [k.level, currentLevel], [k.models, models ? models.total : null]
   ];
@@ -560,11 +562,7 @@ function renderOverview(){
     const dash = !isNum(v);
     return `<div class="kpi"><div class="l">${esc(l)}${kind ? badge(kind) : ''}</div><div class="v${dash ? ' dash' : ''}">${fmt(v)}</div>${note ? `<div class="meta">${esc(note)}</div>` : ''}</div>`;
   }).join('');
-  $('totalsSettings').innerHTML = '<div class="card"><div class="card-head"><h2>' + esc(t.totalsH) + '</h2></div>' +
-    '<p class="sub">' + esc(t.totalsHelp) + '</p>' +
-    '<div class="form-grid two"><input id="grossPrintsInput" type="number" min="0" step="1" inputmode="numeric" placeholder="' + esc(t.totalsLabel) + '" value="' + (grossPrints === null ? '' : grossPrints) + '">' +
-    '<button class="btn primary" type="button" onclick="saveGrossPrints()">' + esc(t.totalsSave) + '</button></div>' +
-    (grossPrints === null ? '' : '<div class="foot-note">' + esc(t.totalsSaved) + '</div>') + '</div>';
+  $('totalsSettings').innerHTML = '';
 
   const keys = ['followers','likes_received','boosts_received','collections_received'];
   const max = Math.max(1, ...keys.map(x => num(p[x])));
@@ -581,20 +579,6 @@ function renderOverview(){
       return `<tr><td>${esc(t.m[mk])}</td><td class="n">${fmt(pv)}</td><td class="n">${a.known ? fmt(a.sum) : '—'}${esc(missNote(a.missing))}</td><td class="n">${ok ? fmt(pv - a.sum) : '—'}</td></tr>`; }).join('') +
     `</table></div><div class="foot-note">${esc(t.gapNote)} ${calcBadge()}</div>` +
     `<div class="insight est"><b>${esc(t.scopeH)}</b><br>${esc(t.scopeBody)}</div>`;
-}
-
-function saveGrossPrints(){
-  const input = document.getElementById('grossPrintsInput');
-  if (!input) return;
-  const raw = input.value.trim();
-  if (raw === '') { lsDel('mw_gross_prints'); lsDel('mw_gross_prints_at'); }
-  else {
-    const value = Number(raw);
-    if (!Number.isSafeInteger(value) || value < 0) return alert(bi('יש להזין מספר שלם וחיובי או אפס.','Enter a whole number greater than or equal to zero.'));
-    if (!lsSet('mw_gross_prints', String(value))) return alert(bi('לא ניתן לשמור: האחסון בדפדפן חסום או מלא.', 'Could not save: browser storage is blocked or full.'));
-    lsSet('mw_gross_prints_at', new Date().toISOString());
-  }
-  renderAll();
 }
 
 /* ---------- models grid ---------- */
