@@ -192,6 +192,8 @@ const kpiText = d => d.getElementById('kpis').textContent;
   const gp2 = [...d2.querySelectorAll('#kpis .kpi')].find(c => c.textContent.includes('הדפסות · ברוטו'));
   check('gross prints is "—" when a model value is missing', gp2 && gp2.querySelector('.v').textContent.trim() === '—');
   check('profile downloads_received is not shown as a KPI card', ![...d.querySelectorAll('#kpis .kpi')].some(c => c.textContent.includes('הורדות · שדה פרופיל')));
+  const dg = kp.find(c => c.textContent.includes('הורדות · ברוטו')), dn = kp.find(c => c.textContent.includes('הורדות · נטו'));
+  check('gross downloads = net downloads + 1,332', dg && dn && Number(dg.querySelector('.v').textContent.replace(/\D/g, '')) === Number(dn.querySelector('.v').textContent.replace(/\D/g, '')) + 1332);
 }
 
 // 14. localStorage.getItem throwing must not break the page
