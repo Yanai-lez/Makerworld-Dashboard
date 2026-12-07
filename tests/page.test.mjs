@@ -61,7 +61,7 @@ async function boot({ storageThrows = false, profileFails = false, getItemThrows
   check('27 model cards render', d.querySelectorAll('#modelGrid .mcard').length === 27);
   check('KPI shows likes 1051', d.getElementById('kpis').textContent.replace(/\D/g, '').includes('1051'));
   check('level shows dash when null', d.getElementById('kpis').textContent.includes('—'));
-  check('reconciliation table present', d.getElementById('recon').querySelectorAll('tr').length >= 5);
+  check('reconciliation table present', d.getElementById('recon').querySelectorAll('tr').length >= 4);
   check('patterns show license table', /Exclusive License/.test(d.getElementById('patterns').textContent));
   check('insights include estimate label', /Estimate|הערכה/.test(d.getElementById('insights').textContent));
   check('scope note: Creator Center range and removed models mentioned', /Creator Center/.test(d.getElementById('recon').textContent) && /removed|\u05d4\u05d5\u05e1\u05e8\u05d5/.test(d.getElementById('recon').textContent));
@@ -160,7 +160,7 @@ const kpiText = d => d.getElementById('kpis').textContent;
   check('models totals line marks sums with missing values', /\*/.test(d.getElementById('modelCount').textContent));
   const rows = [...d.getElementById('recon').querySelectorAll('tr')].map(r => r.textContent);
   const dl = rows.find(r => r.startsWith('הורדות'));
-  check('reconciliation gap is "—" when a model value is missing (not profile minus partial sum)', dl && /—$/.test(dl.trim()));
+  check('reconciliation has no profile-downloads row (that API field does not match MakerWorld)', !dl);
   check('no JS errors with null/undefined/missing values', errors.length === 0);
   const cards = [...d.querySelectorAll('#modelGrid .mcard')];
   const withNull = cards.find(c => c.textContent.includes('Model 2'));
@@ -187,9 +187,7 @@ const kpiText = d => d.getElementById('kpis').textContent;
   const { d: d2 } = await boot();
   const gp2 = [...d2.querySelectorAll('#kpis .kpi')].find(c => c.textContent.includes('הדפסות · ברוטו'));
   check('gross prints is "—" (not 0) when nothing was entered', gp2 && gp2.querySelector('.v').textContent.trim() === '—');
-  const api = [...d.querySelectorAll('#kpis .kpi')].find(c => c.textContent.includes('הורדות · שדה פרופיל'));
-  check('API gross downloads is NOT labelled manual', api && !api.querySelector('.badge.manual'));
-  check('profile downloads is NOT labelled Verified/gross; says definition unverified', api && !api.querySelector('.badge.fact') && /הגדרה לא מאומתת/.test(api.textContent) && !/ברוטו/.test(api.textContent));
+  check('profile downloads_received is not shown as a KPI card', ![...d.querySelectorAll('#kpis .kpi')].some(c => c.textContent.includes('הורדות · שדה פרופיל')));
 }
 
 // 14. localStorage.getItem throwing must not break the page
@@ -224,9 +222,9 @@ const kpiText = d => d.getElementById('kpis').textContent;
 {
   const now = Date.now(), D = 86400000;
   const snaps = [
-    { t: now - 3 * D, likes: 1000, downloads: 10000, followers: 100, models: 27 },
-    { t: now - 2 * D, likes: 1010, downloads: null, followers: 105, models: 27 },
-    { t: now - 1 * D, likes: 1020, downloads: 10100, followers: 110, models: 27 },
+    { t: now - 3 * D, likes: 1000, dlm: 10000, followers: 100, models: 27 },
+    { t: now - 2 * D, likes: 1010, dlm: null, followers: 105, models: 27 },
+    { t: now - 1 * D, likes: 1020, dlm: 10100, followers: 110, models: 27 },
   ];
   const { d, errors } = await boot({ seed: { mw_analytics_snapshots_v2: JSON.stringify(snaps) } });
   const charts = d.getElementById('growthChart').querySelectorAll('svg.chart');

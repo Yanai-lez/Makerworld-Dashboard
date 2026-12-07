@@ -458,7 +458,7 @@ function saveSnap(p, m){
     if (last && at - last.t < 10 * 60 * 1000) return; // at most one per 10 min
     if (last && p.fetched_at && last.src === p.fetched_at) return; // same Worker data as the last snapshot (served from cache): not a new data point
     snaps.push({ t: at, followers: p.followers, following: p.following, likes: p.likes_received,
-      downloads: p.downloads_received, boosts: p.boosts_received, collections: p.collections_received,
+      dlm: (() => { const a = m ? sumKnown(m.models, 'downloads') : null; return a && a.missing === 0 ? a.sum : null; })(), boosts: p.boosts_received, collections: p.collections_received,
       models: m ? m.total : null, src: p.fetched_at || null });
     lsSet(SNAP_KEY, JSON.stringify(snaps.slice(-MAX_SNAPS)));
   } catch {}
@@ -551,7 +551,7 @@ function renderOverview(){
   // [label, value, badge kind, extra note]
   const cards = [
     [k.followers, p.followers], [k.following, p.following], [k.likes, p.likes_received],
-    [k.downloadsGross, p.downloads_received, 'api', bi('לא תואם למונה ההורדות שמוצג בפרופיל MakerWorld וב-Creator Center (נבדק מול צילומי מסך)', 'Does not match the downloads counter shown on the MakerWorld profile and in Creator Center (checked against screenshots)')], [k.downloadsNet, modelDownloads, 'calc', missNote(dlAgg ? dlAgg.missing : 0)],
+    [k.downloadsNet, modelDownloads, 'calc', missNote(dlAgg ? dlAgg.missing : 0)],
     [k.printsGross, grossPrints, 'manual', grossPrints === null ? '' : (grossAt ? bi('הוזן ב-', 'entered on ') + grossAt : '')],
     [k.printsNet, modelPrints, 'calc', missNote(prAgg ? prAgg.missing : 0)],
     [k.boosts, p.boosts_received], [k.collections, p.collections_received], [k.level, currentLevel], [k.models, models ? models.total : null]
@@ -566,7 +566,7 @@ function renderOverview(){
     '<button class="btn primary" type="button" onclick="saveGrossPrints()">' + esc(t.totalsSave) + '</button></div>' +
     (grossPrints === null ? '' : '<div class="foot-note">' + esc(t.totalsSaved) + '</div>') + '</div>';
 
-  const keys = ['followers','likes_received','downloads_received','boosts_received','collections_received'];
+  const keys = ['followers','likes_received','boosts_received','collections_received'];
   const max = Math.max(1, ...keys.map(x => num(p[x])));
   $('compare').innerHTML = keys.map(x => {
     const v = num(p[x]);
@@ -575,7 +575,7 @@ function renderOverview(){
 
   if (!models) { $('recon').innerHTML = `<div class="empty">${esc(bi('אין רשימת מודלים עדיין.', 'No model list yet.'))}</div>`; return; }
   const M = models.models;
-  const rows = [['likes', 'likes_received'], ['downloads', 'downloads_received'], ['boosts', 'boosts_received'], ['collections', 'collections_received']];
+  const rows = [['likes', 'likes_received'], ['boosts', 'boosts_received'], ['collections', 'collections_received']];
   $('recon').innerHTML = `<div class="table-wrap"><table><tr><th>${esc(t.metricH)}</th><th class="n">${esc(t.profileH)}</th><th class="n">${esc(t.sumH)}</th><th class="n">${esc(t.gapH)}</th></tr>` +
     rows.map(([mk, pk]) => { const a = sumKnown(M, mk), pv = p[pk]; const ok = isNum(pv) && a.known > 0 && a.missing === 0;
       return `<tr><td>${esc(t.m[mk])}</td><td class="n">${fmt(pv)}</td><td class="n">${a.known ? fmt(a.sum) : '—'}${esc(missNote(a.missing))}</td><td class="n">${ok ? fmt(pv - a.sum) : '—'}</td></tr>`; }).join('') +
@@ -721,7 +721,7 @@ function renderAnalytics(){
 function lineChart(snaps){
   // One panel per series, each with its own Y range (a shared axis made small series look flat).
   // Missing values (null/undefined) are gaps, never plotted as 0.
-  const keys = [['likes','#4fd1c5'],['downloads','#f6ad55'],['followers','#7aa2f7']];
+  const keys = [['likes','#4fd1c5'],['dlm','#f6ad55'],['followers','#7aa2f7']];
   const W = 640, H = 120, P = 28;
   const xs = snaps.map(s => s.t);
   const minX = Math.min(...xs), maxX = Math.max(...xs);
@@ -761,7 +761,7 @@ function renderTrends(){
     $('growthChart').innerHTML = lineChart(snaps) + `<div class="foot-note">${esc(t.snapNote)} ${calcBadge()}</div>`;
     const now = snaps[snaps.length - 1];
     const cols = [null, 1, 7, 30].map(d => d === null ? now : snapAgo(snaps, d));
-    const rows = [['likes'], ['downloads'], ['followers']];
+    const rows = [['likes'], ['dlm'], ['followers']];
     $('growthTable').innerHTML = `<div class="table-wrap"><table><tr>${t.growthCols.map((c, i) => `<th class="${i ? 'n' : ''}">${esc(c)}</th>`).join('')}</tr>` +
       rows.map(([k], ri) => `<tr><td>${esc(t.chartLegend[ri])}</td>` + cols.map(s => `<td class="n">${s ? fmt(s[k]) : '—'}</td>`).join('') + '</tr>').join('') +
       `</table></div><div class="foot-note">${esc(bi('"—" = אין צילום מלפני התקופה הזו, ולכן לא מוצג ערך.', '"—" means no snapshot from that period yet, so no value is shown.'))}</div>`;
@@ -781,7 +781,10 @@ function renderInsights(){
   const t = tt();
   const out = [];
   if (profile) {
-    const L = profile.likes_received, D = profile.downloads_received, B = profile.boosts_received;
+    // Downloads come only from the model list: the profile downloads_received field does not match MakerWorld's own counter.
+    const mm = models && models.models.length ? models.models : null;
+    const dK = mm ? sumKnown(mm, 'downloads') : null, lK = mm ? sumKnown(mm, 'likes') : null, bK = mm ? sumKnown(mm, 'boosts') : null;
+    const D = dK && dK.missing === 0 ? dK.sum : null, L = lK && lK.missing === 0 ? lK.sum : null, B = bK && bK.missing === 0 ? bK.sum : null;
     if (isNum(D) && isNum(L) && D > 0 && L > 0) out.push({ s: t.ins.dpl(ratio(D, L)), data: true });
     if (isNum(D) && isNum(B) && D > 0) out.push({ s: t.ins.bpd(ratio(B * 100, D)), data: true });
     if (models && models.models.length) {
@@ -789,7 +792,6 @@ function renderInsights(){
       // prints share only over models where BOTH values are known
       const both = models.models.filter(x => isNum(x.downloads) && isNum(x.prints));
       const dsumBoth = both.reduce((a, x) => a + x.downloads, 0), psumBoth = both.reduce((a, x) => a + x.prints, 0);
-      if (isNum(D) && dA.missing === 0 && dA.sum > 0 && D > dA.sum) out.push({ s: t.ins.gap(fmt(D), fmt(D - dA.sum)), data: true });
       if (dsumBoth > 0) out.push({ s: t.ins.prints((psumBoth / dsumBoth * 100).toFixed(1)), data: true });
     }
     if (isNum(profile.following) && isNum(profile.followers) && profile.following > 0) out.push({ s: bi(`${ratio(profile.followers, profile.following)} עוקבים לכל חשבון שאתה עוקב אחריו (מחושב).`, `${ratio(profile.followers, profile.following)} followers for each account you follow (calculated).`), data: true });
