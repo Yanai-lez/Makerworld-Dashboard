@@ -328,6 +328,38 @@ async function syncToSheets(env, ctx, user) {
     models_table_updated: result.models_table_updated ?? null } };
 }
 
+// ---- Temporary comment diagnostics (GET /debug/*) ----
+// Raw api.sh responses for checking how comments and replies are counted. Temporary: remove after the audit.
+// Protected by the DEBUG_TOKEN secret (header X-Debug-Token). Fails closed if the secret is missing.
+// Only the approved model ids may be queried. Replies are allowed only for comment ids listed in
+// DEBUG_COMMENT_IDS, which is filled in after the first /debug/comments response has been checked.
+// Nothing here is cached and nothing is written to Google Sheets.
+export const DEBUG_MODEL_IDS = ['3578041', '3178250'];
+export const DEBUG_COMMENT_IDS = [];
+
+// Constant-time string comparison, so the token check does not leak its length or content through timing.
+function safeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+// Returns a Response when the request must stop, or null when it may continue.
+function debugGate(request, env) {
+  if (!env.DEBUG_TOKEN) return json({ error: 'debug_not_configured', message: 'DEBUG_TOKEN secret is not set on the Worker.' }, 503, {});
+  if (!safeEqual(request.headers.get('X-Debug-Token') || '', env.DEBUG_TOKEN))
+    return json({ error: 'unauthorized', message: 'missing or wrong X-Debug-Token header' }, 401, {});
+  return null;
+}
+
+// Pass the upstream JSON through unchanged. Upstream failures keep their own error shape.
+function debugPassThrough(up) {
+  if (up.ok) return json(up.data, 200, {});
+  const { ok, status, ...err } = up;
+  return json(err, status, {});
+}
+
 export default {
   async fetch(request, env, ctx) {
     const origin = request.headers.get('Origin') || '';
@@ -347,6 +379,27 @@ export default {
     }
 
     if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, cors);
+
+    if (route === '/debug/comments' || route === '/debug/replies') {
+      const denied = debugGate(request, env);
+      if (denied) return denied;
+
+      if (route === '/debug/comments') {
+        const id = url.searchParams.get('id') || '';
+        if (!DEBUG_MODEL_IDS.includes(id))
+          return json({ error: 'model_not_allowed', message: 'id must be one of the approved model ids', allowed: DEBUG_MODEL_IDS }, 400, {});
+        // Fixed parameters: first page only, no fresh, no raw. Each call costs 1 api.sh credit.
+        return debugPassThrough(await upstreamGet(env, '/model/comments', { id, kind: 'comments', sort: 'newest', limit: 50, offset: 0 }));
+      }
+
+      const commentId = url.searchParams.get('comment_id') || '';
+      if (!/^\d+$/.test(commentId))
+        return json({ error: 'bad_comment_id', message: 'comment_id must be a numeric id' }, 400, {});
+      if (!DEBUG_COMMENT_IDS.includes(commentId))
+        return json({ error: 'comment_not_allowed', message: 'comment_id is not in DEBUG_COMMENT_IDS (add it in the code and redeploy)', allowed: DEBUG_COMMENT_IDS }, 403, {});
+      return debugPassThrough(await upstreamGet(env, '/comment/replies', { comment_id: commentId, limit: 50, offset: 0 }));
+    }
+
     if (route !== '/likes' && route !== '/profile' && route !== '/models')
       return json({ error: 'not_found' }, 404, cors);
 

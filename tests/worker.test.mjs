@@ -1,5 +1,6 @@
 // Tests for worker/src/index.js with a mocked api.sh and in-memory cache.
-import worker from '../worker/src/index.js';
+import worker, { DEBUG_MODEL_IDS, DEBUG_COMMENT_IDS } from '../worker/src/index.js';
+const upstreamLog = [];
 
 const store = new Map();
 globalThis.caches = { default: {
@@ -28,6 +29,14 @@ globalThis.fetch = async (url, init) => {
   }
   apiCalls++;
   const u = new URL(url);
+  if (u.pathname === '/makerworld/v1/model/comments') {
+    upstreamLog.push({ path: u.pathname, params: Object.fromEntries(u.searchParams) });
+    return new Response(JSON.stringify({ model_id: Number(u.searchParams.get('id')), total: 1, items: [{ id: 3349436, user: { uid: 1 }, replies: 2 }], next_offset: null, credits_used: 1 }), { status: 200 });
+  }
+  if (u.pathname === '/makerworld/v1/comment/replies') {
+    upstreamLog.push({ path: u.pathname, params: Object.fromEntries(u.searchParams) });
+    return new Response(JSON.stringify({ comment: { id: 3349436 }, replies: [{ id: 1 }, { id: 2 }], total: 2, next_offset: null, credits_used: 1 }), { status: 200 });
+  }
   if (u.pathname === '/makerworld/v1/user')
     return new Response(JSON.stringify({ likes_received: 1051, level: null, credits_used: 1,
       ...(stampMode ? { fetched_at: '2026-11-30T08:00:00Z', cached: stampMode === 'warm' } : {}) }), { status: 200 });
@@ -177,6 +186,91 @@ reset();
 await get('/profile');
 apiCalls = 0; await get('/profile');
 check('in-flight sharing does not stop later cache hits', apiCalls === 0);
+
+// ---- temporary /debug/comments and /debug/replies ----
+const dbgEnv = { ...env, DEBUG_TOKEN: 'D'.repeat(40) };
+const dbg = async (path, { token, e = dbgEnv, method = 'GET' } = {}) => {
+  const headers = { Origin: 'https://yanai-lez.github.io' };
+  if (token !== undefined) headers['X-Debug-Token'] = token;
+  const res = await worker.fetch(new Request('https://w.test' + path, { method, headers }), e, ctx);
+  return { status: res.status, body: await res.json(), headers: res.headers };
+};
+const savedComments = [...DEBUG_COMMENT_IDS];
+
+reset(); upstreamLog.length = 0;
+r = await dbg('/debug/comments?id=3578041', { e: env });
+check('debug: DEBUG_TOKEN missing -> 503 debug_not_configured', r.status === 503 && r.body.error === 'debug_not_configured');
+check('debug: missing secret makes no api.sh call', apiCalls === 0);
+
+r = await dbg('/debug/comments?id=3578041');
+check('debug: no token header -> 401 unauthorized', r.status === 401 && r.body.error === 'unauthorized');
+r = await dbg('/debug/comments?id=3578041', { token: 'wrong' });
+check('debug: wrong token -> 401 (length mismatch)', r.status === 401);
+r = await dbg('/debug/comments?id=3578041', { token: 'X'.repeat(40) });
+check('debug: same-length wrong token -> 401', r.status === 401);
+check('debug: refused tokens make no api.sh call', apiCalls === 0);
+
+r = await dbg('/debug/comments?id=40146', { token: dbgEnv.DEBUG_TOKEN });
+check('debug: unapproved model id -> 400 model_not_allowed', r.status === 400 && r.body.error === 'model_not_allowed');
+r = await dbg('/debug/comments', { token: dbgEnv.DEBUG_TOKEN });
+check('debug: missing id -> 400', r.status === 400);
+check('debug: refused model ids make no api.sh call', apiCalls === 0);
+
+r = await dbg('/debug/comments?id=3578041', { token: dbgEnv.DEBUG_TOKEN, method: 'POST' });
+check('debug: POST is rejected with 405', r.status === 405);
+
+reset(); upstreamLog.length = 0;
+r = await dbg('/debug/comments?id=3578041&fresh=1&raw=1&limit=999', { token: dbgEnv.DEBUG_TOKEN });
+check('debug: approved id returns 200 with raw upstream JSON', r.status === 200 && r.body.items?.[0]?.id === 3349436 && r.body.model_id === 3578041);
+check('debug: response is not cached', (r.headers.get('Cache-Control') || '').includes('no-store'));
+const cl = upstreamLog.at(-1);
+check('debug: upstream params are fixed (kind/sort/limit/offset), client fresh/raw/limit ignored',
+  cl.path === '/makerworld/v1/model/comments' && cl.params.kind === 'comments' && cl.params.sort === 'newest' && cl.params.limit === '50' && cl.params.offset === '0' && !('fresh' in cl.params) && !('raw' in cl.params));
+const before2 = apiCalls;
+await dbg('/debug/comments?id=3578041', { token: dbgEnv.DEBUG_TOKEN });
+check('debug: second identical call goes upstream again (no cache)', apiCalls === before2 + 1);
+
+reset();
+r = await dbg('/debug/comments?id=3178250', { token: dbgEnv.DEBUG_TOKEN });
+check('debug: second approved model id is allowed', r.status === 200 && r.body.model_id === 3178250);
+
+check('debug: allowlist contains exactly the two approved model ids', JSON.stringify(DEBUG_MODEL_IDS) === JSON.stringify(['3578041', '3178250']));
+
+reset(); upstreamLog.length = 0;
+r = await dbg('/debug/replies?comment_id=3349436', { token: dbgEnv.DEBUG_TOKEN });
+check('debug: replies refused while DEBUG_COMMENT_IDS is empty -> 403', r.status === 403 && r.body.error === 'comment_not_allowed');
+check('debug: refused comment makes no api.sh call', apiCalls === 0);
+
+DEBUG_COMMENT_IDS.push('3349436');
+reset(); upstreamLog.length = 0;
+r = await dbg('/debug/replies?comment_id=3349436', { token: dbgEnv.DEBUG_TOKEN });
+check('debug: listed comment id returns 200 with raw replies JSON', r.status === 200 && Array.isArray(r.body.replies) && r.body.replies.length === 2);
+const rl = upstreamLog.at(-1);
+check('debug: replies upstream params are fixed (comment_id, limit 50, offset 0)',
+  rl.path === '/makerworld/v1/comment/replies' && rl.params.comment_id === '3349436' && rl.params.limit === '50' && rl.params.offset === '0' && !('fresh' in rl.params));
+
+r = await dbg('/debug/replies?comment_id=9999999', { token: dbgEnv.DEBUG_TOKEN });
+check('debug: unlisted comment id -> 403', r.status === 403);
+r = await dbg('/debug/replies?comment_id=3349436x', { token: dbgEnv.DEBUG_TOKEN });
+check('debug: non-numeric comment id -> 400', r.status === 400 && r.body.error === 'bad_comment_id');
+r = await dbg('/debug/replies', { token: dbgEnv.DEBUG_TOKEN });
+check('debug: missing comment_id -> 400', r.status === 400);
+r = await dbg('/debug/replies?comment_id=3349436', { token: 'nope' });
+check('debug: replies also require the token', r.status === 401);
+DEBUG_COMMENT_IDS.length = 0; DEBUG_COMMENT_IDS.push(...savedComments);
+
+// upstream failure is passed through with a clear status
+reset();
+const realUpstreamFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => String(url).includes('/model/comments')
+  ? new Response('nope', { status: 429 }) : realUpstreamFetch(url, init);
+r = await dbg('/debug/comments?id=3578041', { token: dbgEnv.DEBUG_TOKEN });
+check('debug: api.sh 429 -> 429 rate_limited (clear error)', r.status === 429 && r.body.error === 'rate_limited');
+globalThis.fetch = realUpstreamFetch;
+
+// non-debug routes still reject unknown paths (debug routes must not widen the router)
+r = await get('/debug/other');
+check('debug: other /debug paths still 404', r.status === 404);
 
 globalThis.fetch = realFetch;
 console.log(fails ? `\nworker: ${fails} FAILED` : '\nworker: ALL PASSED');
