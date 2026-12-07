@@ -86,7 +86,7 @@ Model ID supplied by the owner: **3302004** (link `makerworld.com/models/3302004
 | 3302004 | Wet Filament Test Stick - 0.5g Moisture Test | no (verified by ID) | from screenshot, see above |
 | 3269748 | IKEA SKADIS Caliper Holder | no (verified by ID) | screenshot 19:53: likes 8, collections 25, downloads 6, prints 11, comments 0 |
 | 3291682 | Bambu Lab A1 Silicone Sock Holder for SKADIS | no (verified by ID) | owner-stated: 1 like; other counters not provided |
-| unknown | the owner says all its counters are 0, so it cannot contribute to any gap | n/a | 0 (owner-stated, ID and title not recorded) |
+| 3291274 | title not provided; the owner says all its counters are 0, so it cannot contribute to any gap | no (verified by ID) | 0 (owner-stated, not independently checked) |
 
 Titles and the "all zeros" statement come from the owner; the pages could not be fetched from the sandbox. Counters for 3269748 and 3291682 are still needed (likes, collections, downloads, prints, boosts) to see whether they close the remaining gaps (likes 11, collections about 50 to 150, downloads about 7,500).
 
