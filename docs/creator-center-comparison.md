@@ -134,3 +134,18 @@ Findings:
 - The API profile fields likes_received (1,065), collections_received (3,078), boosts_received (32), followers (122) match what MakerWorld shows.
 - The API profile field **downloads_received (10,712) does NOT match** the MakerWorld downloads counter (3.2k profile / 3.1k Creator Center). It is the outlier; what it counts is unknown. The earlier "unexplained 7.5k downloads" came from this field, not from the models.
 - Date range: the Creator Center screenshot shows a one-year range ending on the capture date, so a one-year selection exists. The range used in the old 2026-11-30 notes (month vs year) remains unverifiable and no longer matters for the reconciliation.
+
+## Final reconciliation (owner's Creator Center screenshots, 2026-12-07)
+
+All 31 models transcribed from the Creator Center list (likes / collects / downloads / prints / boosts).
+
+| metric | all 31 | minus 4 removed | API sheet sum (27) | note |
+|---|---|---|---|---|
+| likes | 1,065 | 668 | 667 | profile shows 1,065: exact match |
+| collects | 3,081 | 1,384 | n/a | profile showed 3,078 (3 apart, timing) |
+| downloads | 3,155 | 1,823 | 1,817 | profile shows about 3.1-3.2k |
+| prints | 2,465 | 1,214 | 1,209 | |
+
+- Removed models: Wet Filament Test Stick (389 likes, 1,672 collects, 1,326 downloads, 1,240 prints, 6 boosts), its same-title duplicate (all 0), Sock Holder (all 0), Caliper Holder (8, 25, 6, 11).
+- Per-model comparison, 27 API models vs screenshots: likes match in 26 of 27; the differences are small and in the live direction (screenshot higher): Hanukkiah likes +1, downloads +3, prints +2; 2x2 downloads +1; 5 New Shekels downloads +1, prints +1; Keychain v2 downloads +1, prints +1; Keyboard Keychain prints +1. This fits a counter refresh after the last sync, not a data error.
+- The profile `downloads_received` (10,712) matches none of these totals.
