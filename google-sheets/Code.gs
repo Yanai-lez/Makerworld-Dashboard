@@ -13,7 +13,7 @@
  *  - Unknown values stay blank. They are never written as 0.
  */
 
-const API_TABS = { models: 'API_Models', history: 'API_History', raw: 'API_Raw', modelHistory: 'API_Model_History' };
+const API_TABS = { models: 'API_Models', history: 'API_History', raw: 'API_Raw', modelHistory: 'API_Model_History', comments: 'API_Comments' };
 
 const MODEL_HEADERS = [
   'snapshot_id', 'fetched_at', 'model_id', 'title', 'url', 'type',
@@ -46,6 +46,12 @@ const MODEL_HISTORY_METRICS = ['likes', 'downloads', 'prints', 'boosts', 'collec
 const DATETIME_FORMAT = 'yyyy-mm-dd hh:mm:ss';
 
 const RAW_HEADERS = ['snapshot_id', 'fetched_at', 'chunk_index', 'payload_json_chunk'];
+
+// API_Comments holds the LATEST full-refresh result (rewritten each time): comments + ratings written by others, replies not counted.
+// comments_others is blank when unknown. It is never written as 0 unless the API said 0.
+const COMMENTS_HEADERS = [
+  'snapshot_id', 'fetched_at', 'model_id', 'title', 'comments_others', 'api_comment_count', 'api_rating_count', 'complete', 'rule'
+];
 
 function setSyncToken(token) {
   if (!token || String(token).length < 24) {
@@ -85,6 +91,7 @@ function handleSync_(e) {
 
     const body = JSON.parse(e && e.postData && e.postData.contents || '{}');
     if (body.token !== expected) return output({ ok: false, error: 'unauthorized' }, 401);
+    if (body.action === 'comments') return handleComments_(body);
 
     const profile = body.profile;
     const models = body.models;
@@ -202,6 +209,37 @@ function handleSync_(e) {
   } catch (err) {
     return output({ ok: false, error: 'server_error', message: String(err && err.message || err) }, 500);
   }
+}
+
+// Comments-only write. Touches ONLY the API_Comments tab; the four snapshot tabs are never read or written here.
+function handleComments_(body) {
+  const rows = body.rows;
+  const fetchedAt = new Date(body.fetched_at);
+  const snapshotId = String(body.snapshot_id || '');
+  if (!Array.isArray(rows) || !rows.length || !snapshotId || isNaN(fetchedAt.getTime()))
+    return output({ ok: false, error: 'invalid_comments_payload' }, 400);
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = getSheet(ss, API_TABS.comments, COMMENTS_HEADERS);
+  if (!sheet) return output({ ok: false, error: 'header_mismatch' }, 409);
+
+  const lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    const first = sheet.getRange(2, 1, 1, 2).getDisplayValues()[0];
+    if (first[0] === snapshotId) return output({ ok: true, already_recorded: true, snapshot_id: snapshotId }, 200);
+    const prev = sheet.getRange(2, 2, 1, 1).getValues()[0][0];
+    const prevT = prev instanceof Date ? prev.getTime() : Date.parse(prev);
+    if (!isNaN(prevT) && prevT > fetchedAt.getTime()) return output({ ok: true, ignored_older: true, snapshot_id: snapshotId }, 200);
+    sheet.getRange(2, 1, lastRow - 1, COMMENTS_HEADERS.length).clearContent();
+  }
+  const out = rows.map(r => [
+    snapshotId, fetchedAt, clean(r.model_id), clean(r.title),
+    numericOrBlank(r.comments_others), numericOrBlank(r.api_comment_count), numericOrBlank(r.api_rating_count),
+    body.complete === true, clean(body.rule)
+  ]);
+  sheet.getRange(2, 1, out.length, COMMENTS_HEADERS.length).setValues(out);
+  sheet.getRange(2, 2, out.length, 1).setNumberFormat(DATETIME_FORMAT);
+  return output({ ok: true, snapshot_id: snapshotId, rows_written: out.length }, 200);
 }
 
 // Returns the sheet, creating it (with headers) if missing. Returns null if it exists with different headers.

@@ -168,5 +168,27 @@ const col = (e, name) => hist(e)[0].indexOf(name);
   check('the generated token authorizes a sync', e.post(payload({ token: tok })).ok === true);
   check('the generated token is not written to any sheet', ![...e.sheets.values()].some(sh => JSON.stringify(sh.rows).includes(tok))); }
 
+
+// comments tab (full refresh)
+const cpayload = (over = {}) => ({ action: 'comments', token: TOKEN, snapshot_id: 'C|1', fetched_at: '2026-12-09T10:00:00Z', complete: true, rule: 'r',
+  rows: [{ model_id: '1', title: 'M1', comments_others: 3, api_comment_count: 2, api_rating_count: 4 }, { model_id: '2', title: 'M2', comments_others: null, api_comment_count: null, api_rating_count: null }], ...over });
+{ const e = makeEnv(); e.sandbox.setSyncToken(TOKEN);
+  check('comments: wrong token -> unauthorized, nothing touched', e.post(cpayload({ token: 'x' })).error === 'unauthorized' && e.touched.size === 0);
+  const r = e.post(cpayload());
+  check('comments: written to API_Comments only', r.ok === true && [...e.touched].join() === 'API_Comments');
+  const rows = e.sheets.get('API_Comments').rows;
+  check('comments: header + 2 rows, count 3 kept', rows.length === 3 && rows[1][4] === 3);
+  check('comments: unknown count stays blank, not 0', rows[2][4] === '' && rows[2][5] === '');
+  check('comments: same snapshot again changes nothing', e.post(cpayload()).already_recorded === true && e.sheets.get('API_Comments').rows.length === 3);
+  check('comments: an older result never overwrites a newer one', e.post(cpayload({ snapshot_id: 'C|0', fetched_at: '2026-12-01T10:00:00Z' })).ignored_older === true && e.sheets.get('API_Comments').rows[1][0] === 'C|1');
+  const r2 = e.post(cpayload({ snapshot_id: 'C|2', fetched_at: '2026-12-10T10:00:00Z', rows: [{ model_id: '1', title: 'M1', comments_others: 5 }] }));
+  check('comments: a newer result replaces the old rows', r2.ok === true && e.sheets.get('API_Comments').rows[1][4] === 5 && e.sheets.get('API_Comments').rows[2][4] === ''); }
+{ const e = makeEnv(); e.sandbox.setSyncToken(TOKEN);
+  check('comments: empty rows rejected', e.post(cpayload({ rows: [] })).error === 'invalid_comments_payload' && e.touched.size === 0);
+  const e2 = makeEnv({ preset: { API_Comments: [['wrong']] } }); e2.sandbox.setSyncToken(TOKEN);
+  check('comments: different headers -> header_mismatch, nothing written', e2.post(cpayload()).error === 'header_mismatch' && e2.sheets.get('API_Comments').rows.length === 1); }
+{ const e = makeEnv(); e.sandbox.setSyncToken(TOKEN); e.post(payload()); e.post(cpayload());
+  check('comments sync leaves the four snapshot tabs untouched', e.sheets.get('API_Models').rows.length === 4 && e.sheets.get('API_History').rows.length === 2); }
+
 console.log(fails ? `\nsheets: ${fails} FAILED` : '\nsheets: ALL PASSED');
 process.exit(fails ? 1 : 0);

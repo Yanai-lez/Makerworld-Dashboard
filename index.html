@@ -173,6 +173,7 @@ svg.chart{width:100%;height:auto;display:block}
     <div class="actions">
       <button class="btn" id="langBtn" type="button"></button>
       <button class="btn primary" id="refreshBtn" type="button"></button>
+      <button class="btn" id="fullRefreshBtn" type="button"></button>
     </div>
   </div>
 </header>
@@ -278,9 +279,9 @@ const VIEWS = ['overview', 'models', 'analytics', 'trends', 'insights', 'manual'
 const T = {
   he: {
     title:'MakerWorld Analytics', sub:'נתונים מ-API.SH, ללא עיגול', lang:'English',
-    refresh:'רענן נתונים', busy:'טוען…', never:'טרם נטען', updated:'עודכן ',
+    refresh:'רענון', refreshFull:'רענון מלא', fullConfirm:n => `רענון מלא טוען פרופיל ומודלים, ובנוסף קריאה אחת לכל דגם כדי לספור תגובות ודירוגים: עד ${n} קרדיטים נוספים. להמשיך?`, busy:'טוען…', never:'טרם נטען', updated:'עודכן ',
     cached:'מוצג מזיכרון זמני (עד 10–30 דקות).', credits:'קרדיטים בקריאה האחרונה: ',
-    refreshNote:'רענון טוען את הפרופיל וכל עמודי המודלים. כל 20 מודלים בכל סוג = קרדיט אחד.',
+    refreshNote:'רענון טוען את הפרופיל וכל עמודי המודלים (כל 20 מודלים בכל סוג = קרדיט אחד) ולא נוגע בתגובות. רענון מלא מוסיף קרדיט אחד לכל דגם לספירת תגובות.',
     views:{ overview:'סקירה', models:'מודלים', analytics:'ניתוח', trends:'מגמות', insights:'תובנות', manual:'ידני וגיבוי' },
     hCompare:'השוואת מדדים', hRecon:'התאמה: פרופיל מול מודלים', hModels:'כל המודלים',
     hTop:'מובילים', hCompareModels:'השוואת שני מודלים', hPatterns:'דפוסים בין המודלים',
@@ -311,7 +312,7 @@ const T = {
       ['מגמות לפני תחילת המעקב', 'לא קיימות. צילומים נשמרים רק מהרגע שבו התחלת לרענן בדפדפן הזה.'],
       ['מעקב אוטומטי יומי', 'כבוי. ייפתח רק אחרי אישור מכסת הקרדיטים החודשית.'],
       ['פרטי מודל מלאים (תיאור, קבצים)', 'לא נטענים כאן. אפשר להוסיף בהמשך דרך נתיב /model.'],
-      ['כלל הספירה של תגובות', 'לא מאומת: לא ידוע אם שדה comments כולל תשובות או רק תגובות של אחרים. נמצאו פערים מול ספירה ידנית. אימות דורש נתיב /model/comments (קריאות בקרדיטים).'],
+      ['כלל הספירה של תגובות', 'תגובות ראשיות + דירוגים שאחרים כתבו, בלי תשובות. המספר נספר ברענון מלא בלבד (קרדיט לכל דגם) ומוצג עם תאריך. שדה comments של ה-API שונה: הוא סופר תגובות ותשובות אליהן, בלי דירוגים. לפני רענון מלא ראשון הערך "לא מאומת".'],
       ['זמן דגימה של api.sh', 'מוצג רק אם api.sh מחזיר אותו. אם לא, מוצג "לא ידוע" ולא זמן ה-Worker.']
     ],
     errs:{ config:'חסר מפתח API בשרת.', auth:'השירות דחה את המפתח.', rate_limited:'הגעת למגבלת הקריאות. נסה מאוחר יותר.',
@@ -344,9 +345,9 @@ const T = {
   },
   en: {
     title:'MakerWorld Analytics', sub:'Data from API.SH, unrounded', lang:'עברית',
-    refresh:'Refresh data', busy:'Loading…', never:'Not loaded yet', updated:'Updated ',
+    refresh:'Refresh', refreshFull:'Full refresh', fullConfirm:n => `Full refresh loads the profile and models, plus one call per model to count comments and ratings: up to ${n} extra credits. Continue?`, busy:'Loading…', never:'Not loaded yet', updated:'Updated ',
     cached:'Showing cached data (10–30 min old).', credits:'Credits used on last refresh: ',
-    refreshNote:'Refresh loads the profile and every page of models. Each 20 models per type = 1 credit.',
+    refreshNote:'Refresh loads the profile and every page of models (each 20 models per type = 1 credit) and does not touch comments. Full refresh adds one credit per model to count comments.',
     views:{ overview:'Overview', models:'Models', analytics:'Analytics', trends:'Trends', insights:'Insights', manual:'Manual & backup' },
     hCompare:'Metric comparison', hRecon:'Reconciliation: profile vs models', hModels:'All models',
     hTop:'Top models', hCompareModels:'Compare two models', hPatterns:'Patterns across models',
@@ -377,7 +378,7 @@ const T = {
       ['History before tracking started', 'Does not exist. Snapshots start from the first refresh in this browser.'],
       ['Automatic daily tracking', 'Off. Will be enabled only after you confirm your monthly credit quota.'],
       ['Full model details (description, files)', 'Not loaded here. Could be added later via the /model endpoint.'],
-      ['Comment counting rule', 'Unverified: it is not known whether the comments field includes replies or only comments by others. Mismatches were found against manual counts. Verifying needs the /model/comments endpoint (costs credits).'],
+      ['Comment counting rule', 'Top-level comments + ratings written by others, replies not counted. Counted only on a full refresh (one credit per model) and shown with its date. The API comments field is different: it counts comments plus replies to them, without ratings. Before the first full refresh the value is "unverified".'],
       ['api.sh sampling time', 'Shown only if api.sh returns it. Otherwise "unknown" is shown, not the Worker time.']
     ],
     errs:{ config:'Server is missing the API key.', auth:'The service rejected the key.', rate_limited:'Rate limit reached. Try again later.',
@@ -497,7 +498,7 @@ function applyStatic(){
   setText('title', t.title);
   setText('subtitle', t.sub);
   setText('langBtn', t.lang);
-  setText('refreshBtn', t.refresh);
+  setText('refreshBtn', t.refresh); setText('fullRefreshBtn', t.refreshFull);
   buildTabs(); setView(view);
   setText('hCompare', t.hCompare); setText('hRecon', t.hRecon);
   setText('hTop', t.hTop); setText('hCompareModels', t.hCompareModels); setText('hPatterns', t.hPatterns);
@@ -612,7 +613,7 @@ function renderModelGrid(){
     `סה"כ בתצוגה: לייקים ${sumOf('likes')} · הורדות ${sumOf('downloads')} · הדפסות ${sumOf('prints')} · Boosts ${sumOf('boosts')} · אוספים ${sumOf('collections')} · תגובות ${sumOf('comments')}`,
     `Totals shown: likes ${sumOf('likes')} · downloads ${sumOf('downloads')} · prints ${sumOf('prints')} · boosts ${sumOf('boosts')} · collections ${sumOf('collections')} · comments ${sumOf('comments')}`)) +
     (['likes','downloads','prints','boosts','collections','comments'].some(k => sumKnown(list, k).missing) ? '<br>' + esc(bi('* סכום של הערכים הידועים בלבד; בחלק מהמודלים הערך חסר ולא נספר כ-0.', '* Sum of known values only; some models have no value and are not counted as 0.')) : '') +
-    '<br>' + esc(bi('תגובות: המספר מגיע משדה comments של ה-API. כלל הספירה (האם כולל תשובות) לא מאומת, ונמצאו פערים מול ספירה ידנית.', 'Comments: the number comes from the API comments field. Its counting rule (whether replies are included) is unverified, and mismatches were found against manual counts.'));
+    '<br>' + esc(bi('תגובות: תגובות ראשיות + דירוגים מאחרים, בלי תשובות, כפי שנספרו ברענון המלא האחרון. בלי רענון מלא הערך חסר (לא 0).', 'Comments: top-level comments + ratings from others, replies not counted, as of the last full refresh. Without a full refresh the value is missing (not 0).'));
   if (!list.length) { $('modelGrid').innerHTML = `<div class="empty">${esc(t.noModels)}</div>`; return; }
   const m = t.m;
   $('modelGrid').innerHTML = '<div class="mgrid">' + list.map(x => {
@@ -953,7 +954,41 @@ function renderAll(){
   if (profile?.cached || models?.cached) parts.push(esc(t.cached));
   parts.push(esc(t.refreshNote));
   if (sheetsSyncStatus) parts.push(esc(sheetsSyncStatus));
+  if (commentsStatus) parts.push(esc(commentsStatus));
   $('meta').innerHTML = parts.join('<br>');
+}
+
+/* ---------- comments (full refresh only) ---------- */
+const COMMENTS_LS = 'mw_analytics_comments';
+let commentsInfo = null;      // last full-refresh result (Worker cache or this browser)
+let commentsStatus = '';
+try { commentsInfo = JSON.parse(lsGet(COMMENTS_LS) || 'null'); } catch {}
+
+// Overlay only the in-memory list. The API value is kept in comments_api and is never saved over the stored snapshots.
+function applyComments(){
+  if (!models || !Array.isArray(models.models)) return;
+  for (const m of models.models) {
+    if (m.comments_api === undefined) m.comments_api = m.comments;
+    const c = commentsInfo && commentsInfo.models ? commentsInfo.models[m.id] : null;
+    m.comments = c && typeof c.others === 'number' ? c.others : null;
+  }
+}
+
+async function loadComments(full){
+  const r = await getJson('/comments', full);
+  if (r.ok && r.data.available) {
+    commentsInfo = r.data; lsSet(COMMENTS_LS, JSON.stringify(r.data));
+    const when = new Date(r.data.fetched_at);
+    commentsStatus = r.data.throttled
+      ? bi('תגובות: רענון מלא נעשה לפני פחות מ-30 דקות, מוצגת התוצאה השמורה.', 'Comments: a full refresh ran less than 30 minutes ago, showing the saved result.')
+      : bi('תגובות: נספרו ברענון מלא ב-', 'Comments: counted by a full refresh at ') + (isNaN(when) ? '—' : when.toLocaleString(loc())) +
+        (r.data.complete === false ? bi(' (חלק מהדגמים נכשלו ונשארו חסרים)', ' (some models failed and stay missing)') : '');
+  } else if (r.ok) {
+    commentsStatus = bi('תגובות: עדיין לא בוצע רענון מלא, הערך לא מאומת.', 'Comments: no full refresh yet, the value is unverified.');
+  } else {
+    commentsStatus = bi('תגובות: הטעינה נכשלה (' + (r.data.error || 'שגיאה') + ').', 'Comments: loading failed (' + (r.data.error || 'error') + ').');
+  }
+  return r;
 }
 
 /* ---------- loading ---------- */
@@ -963,11 +998,12 @@ async function getJson(path, force){
   return { ok: res.ok && !data.error, data, status: res.status };
 }
 
-async function load(force){
+async function load(force, full){
   const t = tt();
   $('err').classList.remove('show');
   $('topCard').classList.add('loading');
-  $('refreshBtn').disabled = true; $('refreshBtn').textContent = t.busy;
+  $('refreshBtn').disabled = true; $('fullRefreshBtn').disabled = true;
+  $('refreshBtn').textContent = full ? t.refresh : t.busy; $('fullRefreshBtn').textContent = full ? t.busy : t.refreshFull;
 
   if (WORKER_URL.includes('REPLACE-ME')) {
     showError('config', 'WORKER_URL not set');
@@ -994,17 +1030,35 @@ async function load(force){
               : bi('Google Sheets: הסנכרון נכשל (' + (result.details || result.error || 'שגיאה לא ידועה') + ').', 'Google Sheets: sync failed (' + (result.details || result.error || 'unknown error') + ').'));
         } catch { sheetsSyncStatus = bi('Google Sheets: לא ניתן להתחבר כרגע.', 'Google Sheets: could not connect.'); }
       }
+      // Comments: the normal load only reads the saved result (no credits). A full refresh recounts and sends it to Google Sheets.
+      const c = await loadComments(!!full);
+      if (full && c.ok && c.data.available && !c.data.cached) lastCredits += c.data.credits_used || 0;
+      if (full && c.ok && c.data.available) {
+        try {
+          const cs = await fetch(WORKER_URL + '/sync-comments', { method: 'POST' });
+          const cr = await cs.json().catch(() => ({}));
+          commentsStatus += ' · ' + (cr.ok
+            ? bi('Google Sheets (API_Comments): עודכן.', 'Google Sheets (API_Comments): updated.')
+            : bi('Google Sheets (API_Comments): הסנכרון נכשל (' + (cr.details || cr.error || 'שגיאה') + ').', 'Google Sheets (API_Comments): sync failed (' + (cr.details || cr.error || 'error') + ').'));
+        } catch { commentsStatus += ' · ' + bi('Google Sheets (API_Comments): לא ניתן להתחבר.', 'Google Sheets (API_Comments): could not connect.'); }
+      }
     } catch (e) {
       showError('upstream_unreachable', String(e));
     }
   }
 
   $('topCard').classList.remove('loading');
-  $('refreshBtn').disabled = false; $('refreshBtn').textContent = t.refresh;
+  $('refreshBtn').disabled = false; $('fullRefreshBtn').disabled = false;
+  $('refreshBtn').textContent = t.refresh; $('fullRefreshBtn').textContent = t.refreshFull;
+  applyComments();
   renderAll();
 }
 
-$('refreshBtn').onclick = () => load(true);
+$('refreshBtn').onclick = () => load(true, false);
+$('fullRefreshBtn').onclick = () => {
+  const n = (models && models.total) || 27;
+  if (confirm(tt().fullConfirm(n + 4))) load(true, true);
+};
 $('langBtn').onclick = () => {
   lang = lang === 'he' ? 'en' : 'he';
   lsSet('mw_analytics_lang', lang);
@@ -1017,6 +1071,7 @@ try {
   if (last) { profile = last.profile; models = last.models; fromStorage.profile = !!profile; fromStorage.models = !!models; }
 } catch {}
 setView(location.hash.slice(1));
+applyComments();
 renderAll();
 load(false);
 

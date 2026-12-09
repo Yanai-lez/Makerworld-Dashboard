@@ -328,6 +328,105 @@ async function syncToSheets(env, ctx, user) {
     models_table_updated: result.models_table_updated ?? null } };
 }
 
+// ---- Comments count (comments + ratings by others, replies NOT counted) ----
+// api.sh /model/comments with kind=all and limit=1 returns `total` = top-level comments + ratings (verified on two models
+// against the full item list; replies are only inside items[].replies and are not part of `total`).
+// One credit per model. Used ONLY by the "full refresh". The result is cached for a long time, so the normal refresh never pays for it.
+const COMMENTS_CACHE_SECONDS = 7 * 24 * 3600;
+const COMMENTS_MIN_FORCE_INTERVAL_MS = 30 * 60 * 1000; // a full refresh is honoured at most once per 30 min
+const COMMENTS_CONCURRENCY = 4;
+
+const commentsCacheKey = user => new Request('https://cache.local/comments-v1/' + encodeURIComponent(user));
+
+async function readCommentsCache(user) {
+  const hit = await caches.default.match(commentsCacheKey(user));
+  return hit ? await hit.json() : null;
+}
+
+// Returns the count, or null when the response does not carry a trustworthy number. Never 0 as a guess.
+function pickTotal(d) {
+  return typeof d?.total === 'number' && Number.isFinite(d.total) && d.total >= 0 ? d.total : null;
+}
+
+async function fetchCommentCounts(env, ids) {
+  const counts = {};
+  let credits = 0;
+  const failed = [];
+  const queue = [...ids];
+  const worker = async () => {
+    while (queue.length) {
+      const id = queue.shift();
+      const up = await upstreamGet(env, '/model/comments', { id, kind: 'all', sort: 'newest', limit: 1, offset: 0 });
+      if (!up.ok) { counts[id] = null; failed.push({ id, error: up.error, status: up.status }); continue; }
+      credits += Number(up.data?.credits_used) || 1;
+      const total = pickTotal(up.data);
+      if (total === null) { counts[id] = null; failed.push({ id, error: 'no_total' }); continue; }
+      counts[id] = {
+        others: total,
+        api_comment_count: typeof up.data.comment_count === 'number' ? up.data.comment_count : null,
+        api_rating_count: typeof up.data.rating_count === 'number' ? up.data.rating_count : null,
+      };
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(COMMENTS_CONCURRENCY, ids.length) }, worker));
+  return { counts, credits, failed };
+}
+
+// GET /comments            -> the saved result, no credits. { available:false } when no full refresh has run yet.
+// GET /comments?refresh=1  -> full refresh: 1 credit per model, at most once per 30 minutes.
+async function getComments(env, ctx, user, force) {
+  const cached = await readCommentsCache(user);
+  if (!force) return { ok: true, data: cached ? { ...cached, available: true, cached: true } : { available: false } };
+  if (cached && Date.now() - Date.parse(cached.fetched_at || 0) < COMMENTS_MIN_FORCE_INTERVAL_MS)
+    return { ok: true, data: { ...cached, available: true, cached: true, throttled: true } };
+
+  const m = await getModels(env, ctx, user, false);
+  if (!m.ok) return m;
+  const ids = m.data.models.map(x => x.id).filter(Boolean);
+  const { counts, credits, failed } = await fetchCommentCounts(env, ids);
+  // A model that failed keeps its previous value when there is one; otherwise it stays null (unknown), never 0.
+  const merged = {};
+  for (const id of ids) merged[id] = counts[id] ?? cached?.models?.[id] ?? null;
+  const data = {
+    user, fetched_at: new Date().toISOString(), credits_used: credits, models_count: ids.length,
+    complete: failed.length === 0, failed, models: merged,
+    titles: Object.fromEntries(m.data.models.map(x => [x.id, x.title])),
+    rule: 'comments + ratings written by others on the model page; replies are not counted',
+    source: 'api.sh /makerworld/v1/model/comments kind=all',
+  };
+  ctx.waitUntil(caches.default.put(commentsCacheKey(user), new Response(JSON.stringify(data), {
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=' + COMMENTS_CACHE_SECONDS },
+  })));
+  return { ok: true, data: { ...data, available: true, cached: false } };
+}
+
+// POST /sync-comments: sends the SAVED comments result to Google Sheets. No api.sh calls, no credits.
+// The body is ignored, so a caller can never write invented numbers into the spreadsheet.
+async function syncCommentsToSheets(env, user) {
+  const c = await readCommentsCache(user);
+  if (!c) return { ok: false, status: 409, error: 'no_comments_data', message: 'Run a full refresh first.' };
+  const rows = Object.keys(c.models).map(id => ({
+    model_id: id, title: c.titles?.[id] ?? null,
+    comments_others: c.models[id]?.others ?? null,
+    api_comment_count: c.models[id]?.api_comment_count ?? null,
+    api_rating_count: c.models[id]?.api_rating_count ?? null,
+  }));
+  let upstream, result;
+  try {
+    upstream = await fetch(env.SHEETS_WEB_APP_URL, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'comments', token: env.SHEETS_SYNC_TOKEN, snapshot_id: 'C|' + c.fetched_at,
+        fetched_at: c.fetched_at, complete: c.complete === true, rule: c.rule, rows }),
+    });
+    result = await upstream.json();
+  } catch (err) {
+    return { ok: false, status: 502, error: 'sheets_unreachable', message: String(err) };
+  }
+  if (!upstream.ok || result?.ok !== true)
+    return { ok: false, status: 502, error: 'sheets_write_failed', details: result?.error || 'unknown', upstream_status: result?.status || upstream.status };
+  return { ok: true, status: 200, data: { ok: true, already_recorded: result.already_recorded === true, rows: rows.length } };
+}
+
 export default {
   async fetch(request, env, ctx) {
     const origin = request.headers.get('Origin') || '';
@@ -346,12 +445,27 @@ export default {
       return json(r.data, 200, cors);
     }
 
+    if (route === '/sync-comments') {
+      if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
+      if (!env.SHEETS_WEB_APP_URL || !env.SHEETS_SYNC_TOKEN)
+        return json({ error: 'sheets_not_configured', message: 'Google Sheets sync is not configured on the Worker.' }, 503, cors);
+      const r = await syncCommentsToSheets(env, env.MW_USER || '@user_3739418793');
+      if (!r.ok) { const { ok, status, ...err } = r; return json(err, status, cors); }
+      return json(r.data, 200, cors);
+    }
+
     if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, cors);
-    if (route !== '/likes' && route !== '/profile' && route !== '/models')
+    if (route !== '/likes' && route !== '/profile' && route !== '/models' && route !== '/comments')
       return json({ error: 'not_found' }, 404, cors);
 
     const user = env.MW_USER || '@user_3739418793';
     const force = url.searchParams.get('refresh') === '1';
+
+    if (route === '/comments') {
+      const r = await getComments(env, ctx, user, force);
+      if (!r.ok) { const { ok, status, ...err } = r; return json(err, status, cors); }
+      return json(r.data, 200, cors);
+    }
 
     if (route === '/models') {
       const r = await getModels(env, ctx, user, force);
