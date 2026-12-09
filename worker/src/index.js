@@ -26,7 +26,7 @@ function corsHeaders(origin, allowed) {
   return {
     'Access-Control-Allow-Origin': allow,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Dashboard-Token',
     'Vary': 'Origin',
   };
 }
@@ -37,6 +37,23 @@ function json(body, status, cors) {
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors },
   });
 }
+
+// ---- Access control: only the dashboard owner can make the Worker spend api.sh credits ----
+// Everything that can call api.sh (refresh=1, a cold cache, the full refresh, the Google Sheets syncs) needs the
+// DASHBOARD_TOKEN secret in the X-Dashboard-Token header. Cached data stays readable by anyone and costs nothing.
+// Fails closed: with no DASHBOARD_TOKEN secret configured, nobody can spend credits.
+const NEEDS_TOKEN = { ok: false, status: 401, error: 'token_required',
+  message: 'This needs the dashboard token (nothing is cached right now, or a refresh was requested).' };
+
+function safeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+const isAuthorized = (request, env) =>
+  typeof env.DASHBOARD_TOKEN === 'string' && env.DASHBOARD_TOKEN.length >= 16 &&
+  safeEqual(request.headers.get('X-Dashboard-Token') || '', env.DASHBOARD_TOKEN);
 
 // Decide whether a cached result may be served. A forced refresh only
 // bypasses the cache when the cached copy is older than MIN_FORCE_INTERVAL_MS.
@@ -131,10 +148,10 @@ function shareInflight(key, fn) {
   inflight.set(key, p);
   return p;
 }
-const getProfile = (env, ctx, user, force) => shareInflight('profile:' + user, () => getProfileUncoalesced(env, ctx, user, force));
-const getModels = (env, ctx, user, force) => shareInflight('models:' + user, () => getModelsUncoalesced(env, ctx, user, force));
+const getProfile = (env, ctx, user, force, spend) => shareInflight('profile:' + user + (spend ? ':s' : ''), () => getProfileUncoalesced(env, ctx, user, force, spend));
+const getModels = (env, ctx, user, force, spend) => shareInflight('models:' + user + (spend ? ':s' : ''), () => getModelsUncoalesced(env, ctx, user, force, spend));
 
-async function getProfileUncoalesced(env, ctx, user, force) {
+async function getProfileUncoalesced(env, ctx, user, force, spend) {
   const cache = caches.default;
   const cacheKey = new Request('https://cache.local/profile/' + encodeURIComponent(user));
 
@@ -146,6 +163,7 @@ async function getProfileUncoalesced(env, ctx, user, force) {
     }
   }
 
+  if (!spend) return NEEDS_TOKEN;
   const up = await upstreamGet(env, '/user', { user });
   if (!up.ok) return up;
   const raw = up.data;
@@ -215,7 +233,7 @@ async function fetchAllModelsOfType(env, user, type) {
     upstream_fetched_at: allStamped ? oldestAt : null, upstream_cached: cachedKnown ? anyCached : null };
 }
 
-async function getModelsUncoalesced(env, ctx, user, force) {
+async function getModelsUncoalesced(env, ctx, user, force, spend) {
   const cache = caches.default;
   // v3 includes creator.level; bypass older cached model responses that did not retain it.
   const cacheKey = new Request('https://cache.local/models-v3/' + encodeURIComponent(user));
@@ -228,6 +246,7 @@ async function getModelsUncoalesced(env, ctx, user, force) {
     }
   }
 
+  if (!spend) return NEEDS_TOKEN;
   const byType = {};
   let credits = 0;
   let pages = 0;
@@ -299,9 +318,9 @@ function buildSheetsPayload(profile, models) {
 }
 
 async function syncToSheets(env, ctx, user) {
-  const p = await getProfile(env, ctx, user, false);
+  const p = await getProfile(env, ctx, user, false, true);
   if (!p.ok) return p;
-  const m = await getModels(env, ctx, user, false);
+  const m = await getModels(env, ctx, user, false, true);
   if (!m.ok) return m;
   const payload = buildSheetsPayload(p.data, m.data);
 
@@ -380,7 +399,7 @@ async function getComments(env, ctx, user, force) {
   if (cached && Date.now() - Date.parse(cached.fetched_at || 0) < COMMENTS_MIN_FORCE_INTERVAL_MS)
     return { ok: true, data: { ...cached, available: true, cached: true, throttled: true } };
 
-  const m = await getModels(env, ctx, user, false);
+  const m = await getModels(env, ctx, user, false, true);
   if (!m.ok) return m;
   const ids = m.data.models.map(x => x.id).filter(Boolean);
   const { counts, credits, failed } = await fetchCommentCounts(env, ids);
@@ -435,9 +454,12 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { headers: cors });
     const url = new URL(request.url);
     const route = url.pathname;
+    const authorized = isAuthorized(request, env);
+    const denied = () => { const { ok, status, ...err } = NEEDS_TOKEN; return json(err, status, cors); };
 
     if (route === '/sync') {
       if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
+      if (!authorized) return denied();
       if (!env.SHEETS_WEB_APP_URL || !env.SHEETS_SYNC_TOKEN)
         return json({ error: 'sheets_not_configured', message: 'Google Sheets sync is not configured on the Worker.' }, 503, cors);
       const r = await syncToSheets(env, ctx, env.MW_USER || '@user_3739418793');
@@ -447,6 +469,7 @@ export default {
 
     if (route === '/sync-comments') {
       if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
+      if (!authorized) return denied();
       if (!env.SHEETS_WEB_APP_URL || !env.SHEETS_SYNC_TOKEN)
         return json({ error: 'sheets_not_configured', message: 'Google Sheets sync is not configured on the Worker.' }, 503, cors);
       const r = await syncCommentsToSheets(env, env.MW_USER || '@user_3739418793');
@@ -460,6 +483,7 @@ export default {
 
     const user = env.MW_USER || '@user_3739418793';
     const force = url.searchParams.get('refresh') === '1';
+    if (force && !authorized) return denied();
 
     if (route === '/comments') {
       const r = await getComments(env, ctx, user, force);
@@ -468,7 +492,7 @@ export default {
     }
 
     if (route === '/models') {
-      const r = await getModels(env, ctx, user, force);
+      const r = await getModels(env, ctx, user, force, authorized);
       if (!r.ok) {
         const { ok, status, ...err } = r;
         return json(err, status, cors);
@@ -476,7 +500,7 @@ export default {
       return json({ ...r.data, cached: r.cached }, 200, cors);
     }
 
-    const r = await getProfile(env, ctx, user, force);
+    const r = await getProfile(env, ctx, user, force, authorized);
     if (!r.ok) {
       const { ok, status, ...err } = r;
       return json(err, status, cors);

@@ -23,9 +23,10 @@ const profile = { followers: 120, following: 17, likes_received: 1051, downloads
 let fails = 0; const results = [];
 const check = (name, cond) => { results.push([name, !!cond]); if (!cond) fails++; };
 
+const prompts = []; const seenHeaders = [];
 const commentCalls = []; const commentSyncs = []; let commentsReply = { available: false };
 let syncReply = { status: 200, body: { ok: true, snapshot_id: 'a|b' } }; const syncInits = [];
-async function boot({ storageThrows = false, profileFails = false, getItemThrows = false, modelsData = models, profileData = profile, seed = null, failAll = false } = {}) {
+async function boot({ storageThrows = false, profileFails = false, getItemThrows = false, modelsData = models, profileData = profile, seed = null, failAll = false, needToken = false, promptReply = null } = {}) {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', e => errors.push(String(e.message || e)));
@@ -34,9 +35,12 @@ async function boot({ storageThrows = false, profileFails = false, getItemThrows
     beforeParse(w) {
       if (seed) for (const [k, v] of Object.entries(seed)) w.localStorage.setItem(k, v);
       if (getItemThrows) w.Storage.prototype.getItem = function () { throw new Error('SecurityError'); };
-      w.alert = () => {}; w.confirm = () => true; w.URL.createObjectURL = () => 'blob:test';
+      w.alert = () => {}; w.prompt = () => { prompts.push(1); return promptReply; }; w.confirm = () => true; w.URL.createObjectURL = () => 'blob:test';
       w.fetch = async (url, init) => {
         calls.push(url);
+        seenHeaders.push([String(url), (init && init.headers) || {}]);
+        if (needToken && /\/(profile|models)/.test(String(url)) && !String(url).includes('comments') && (init?.headers || {})['X-Dashboard-Token'] !== 'GOOD')
+          return { ok: false, status: 401, json: async () => ({ error: 'token_required', message: 'needs token' }) };
         if (String(url).endsWith('/sync')) { syncInits.push(init); if (failAll) throw new Error('network down'); return { ok: syncReply.status === 200, status: syncReply.status, json: async () => syncReply.body }; }
         if (failAll) throw new Error('network down');
         if (url.includes('/profile')) return profileFails
@@ -273,6 +277,31 @@ const kpiText = d => d.getElementById('kpis').textContent;
   check('full refresh sends the saved result to Google Sheets (no body)', commentSyncs.length === 1 && commentSyncs[0].method === 'POST' && commentSyncs[0].body === undefined);
   check('comments column now shows the others-count, not the API field', d.querySelector('.mcard .st span:last-child b').textContent.trim() !== '' && /1[0-9]|2[0-9]|3[0-9]/.test(d.querySelector('.mcard .st span:last-child b').textContent));
   check('status line shows the full-refresh time', /נספרו ברענון מלא/.test(d.getElementById('meta').textContent));
+}
+
+
+// 18c. access token: asked once, kept only in this browser, sent as a header, never shown
+{
+  prompts.length = 0; seenHeaders.length = 0;
+  const a = await boot({ needToken: true, promptReply: 'GOOD' });
+  await new Promise(r => setTimeout(r, 200));
+  check('no token + 401 token_required -> the page asks for the token once', prompts.length === 1);
+  check('the token is saved in this browser only', a.w.localStorage.getItem('mw_dashboard_token') === 'GOOD');
+  check('after entering it, data loads (profile card shows)', /1,051|1051/.test(a.d.getElementById('kpis').textContent));
+  check('the token is sent as the X-Dashboard-Token header on Worker calls', seenHeaders.some(([u, h]) => u.includes('/profile') && h['X-Dashboard-Token'] === 'GOOD'));
+  check('the token never appears in the page text', !/GOOD/.test(a.d.body.textContent));
+  prompts.length = 0;
+  const b = await boot({ needToken: true, promptReply: 'GOOD', seed: { mw_dashboard_token: 'GOOD' } });
+  await new Promise(r => setTimeout(r, 200));
+  check('a stored valid token is used silently (no prompt)', prompts.length === 0);
+  prompts.length = 0;
+  const c = await boot({ needToken: true, promptReply: 'GOOD', seed: { mw_dashboard_token: 'WRONG' } });
+  await new Promise(r => setTimeout(r, 200));
+  check('a refused stored token is forgotten and the page asks again', prompts.length === 1 && c.w.localStorage.getItem('mw_dashboard_token') === 'GOOD');
+  prompts.length = 0;
+  const d2 = await boot({ needToken: true, promptReply: '' });
+  await new Promise(r => setTimeout(r, 200));
+  check('cancelling the prompt stores nothing and shows an error, no loop', prompts.length === 1 && d2.w.localStorage.getItem('mw_dashboard_token') === null && d2.d.getElementById('err').classList.contains('show'));
 }
 
 // 19. Google Sheets sync: the browser sends NO data, the Worker builds it

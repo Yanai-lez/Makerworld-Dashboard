@@ -48,10 +48,11 @@ globalThis.fetch = async (url, init) => {
     ...(stampMode ? { fetched_at: offset === 0 ? '2026-11-30T07:00:00Z' : '2026-11-30T09:00:00Z', cached: stampMode === 'warm' && offset === 0 } : {}) }), { status: 200 });
 };
 
-const env = { API_KEY: 'TEST_KEY', ALLOWED_ORIGINS: 'https://yanai-lez.github.io' };
+const TOK = 'D'.repeat(32);
+const env = { API_KEY: 'TEST_KEY', ALLOWED_ORIGINS: 'https://yanai-lez.github.io', DASHBOARD_TOKEN: TOK };
 const ctx = { waitUntil() {} };
-const get = async (path) => {
-  const res = await worker.fetch(new Request('https://w.test' + path, { headers: { Origin: 'https://yanai-lez.github.io' } }), env, ctx);
+const get = async (path, token = TOK) => {
+  const res = await worker.fetch(new Request('https://w.test' + path, { headers: { Origin: 'https://yanai-lez.github.io', ...(token ? { 'X-Dashboard-Token': token } : {}) } }), env, ctx);
   return { status: res.status, body: await res.json() };
 };
 
@@ -130,8 +131,8 @@ check('models: upstream_cached false when no page was cached', r.body.upstream_c
 stampMode = null;
 
 // ---- /sync (Google Sheets) ----
-const post = async (path, body, e = env) => {
-  const res = await worker.fetch(new Request('https://w.test' + path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body), headers: { Origin: 'https://yanai-lez.github.io' } }), e, ctx);
+const post = async (path, body, e = env, token = TOK) => {
+  const res = await worker.fetch(new Request('https://w.test' + path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body), headers: { Origin: 'https://yanai-lez.github.io', ...(token ? { 'X-Dashboard-Token': token } : {}) } }), e, ctx);
   return { status: res.status, body: await res.json() };
 };
 const envS = { ...env, SHEETS_WEB_APP_URL: 'https://script.test/exec', SHEETS_SYNC_TOKEN: 'T'.repeat(30) };
@@ -229,6 +230,42 @@ r = await post('/sync-comments', undefined, env);
 check('/sync-comments without Sheets secrets -> 503', r.status === 503 && r.body.error === 'sheets_not_configured');
 r = await get('/sync-comments');
 check('/sync-comments rejects GET', r.status === 405);
+
+
+// ---- access control: nobody without the token can make the Worker spend api.sh credits ----
+reset(); commentCalls = [];
+let a;
+for (const path of ['/profile', '/models', '/likes']) {
+  reset(); a = await get(path, null);
+  check(`no token + cold cache on ${path} -> 401 token_required, ZERO api.sh calls`, a.status === 401 && a.body.error === 'token_required' && apiCalls === 0);
+}
+reset(); a = await get('/models?refresh=1', null);
+check('no token + refresh=1 -> 401, zero api.sh calls', a.status === 401 && apiCalls === 0);
+reset(); a = await get('/models?refresh=1', 'wrong'.repeat(8));
+check('wrong token + refresh=1 -> 401, zero api.sh calls', a.status === 401 && apiCalls === 0);
+reset(); a = await get('/comments?refresh=1', null);
+check('no token + full refresh -> 401, zero api.sh calls', a.status === 401 && apiCalls === 0 && commentCalls.length === 0);
+reset(); scriptCalls = []; a = await post('/sync', undefined, envS, null);
+check('no token + /sync -> 401, nothing sent to Sheets, zero api.sh calls', a.status === 401 && scriptCalls.length === 0 && apiCalls === 0);
+reset(); a = await post('/sync-comments', undefined, envS, null);
+check('no token + /sync-comments -> 401', a.status === 401);
+reset(); a = await get('/comments', null);
+check('no token + plain /comments still readable and free', a.status === 200 && a.body.available === false && apiCalls === 0);
+
+reset(); await get('/profile'); await get('/models');
+apiCalls = 0;
+a = await get('/models', null); const b2 = await get('/profile', null);
+check('with the data already cached, anyone can read it for free', a.status === 200 && b2.status === 200 && apiCalls === 0);
+a = await get('/models?refresh=1', null);
+check('...but still cannot force a refresh without the token', a.status === 401 && apiCalls === 0);
+
+reset(); const noSecret = { ...env, DASHBOARD_TOKEN: undefined };
+a = await worker.fetch(new Request('https://w.test/profile', { headers: { 'X-Dashboard-Token': '' } }), noSecret, ctx);
+check('DASHBOARD_TOKEN secret missing -> fails closed (no spending), even with an empty header', a.status === 401 && apiCalls === 0);
+a = await worker.fetch(new Request('https://w.test/profile', { headers: { 'X-Dashboard-Token': 'undefined' } }), noSecret, ctx);
+check('...and with the literal string "undefined" as the token', a.status === 401 && apiCalls === 0);
+const pre = await worker.fetch(new Request('https://w.test/models', { method: 'OPTIONS', headers: { Origin: 'https://yanai-lez.github.io' } }), env, ctx);
+check('CORS preflight allows the X-Dashboard-Token header', /X-Dashboard-Token/.test(pre.headers.get('Access-Control-Allow-Headers') || ''));
 
 globalThis.fetch = realFetch;
 console.log(fails ? `\nworker: ${fails} FAILED` : '\nworker: ALL PASSED');
