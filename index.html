@@ -991,14 +991,28 @@ async function loadComments(full){
   return r;
 }
 
+/* ---------- access token ---------- */
+// Only the owner can make the Worker spend api.sh credits. The token is typed once per browser and kept ONLY in
+// this browser's localStorage (never in the code or the repository). Without it, cached data is still shown.
+const TOKEN_LS = 'mw_dashboard_token';
+const getToken = () => lsGet(TOKEN_LS) || '';
+const authHeaders = () => (getToken() ? { 'X-Dashboard-Token': getToken() } : {});
+function askToken(){
+  const v = prompt(bi('הזן את טוקן הדשבורד (נשמר רק בדפדפן הזה):', 'Enter the dashboard token (kept only in this browser):'));
+  const tok = (v || '').trim();
+  if (!tok) return false;
+  lsSet(TOKEN_LS, tok);
+  return true;
+}
+
 /* ---------- loading ---------- */
 async function getJson(path, force){
-  const res = await fetch(WORKER_URL + path + (force ? (path.includes('?') ? '&' : '?') + 'refresh=1' : ''));
+  const res = await fetch(WORKER_URL + path + (force ? (path.includes('?') ? '&' : '?') + 'refresh=1' : ''), { headers: authHeaders() });
   const data = await res.json().catch(() => ({ error: 'bad_json' }));
   return { ok: res.ok && !data.error, data, status: res.status };
 }
 
-async function load(force, full){
+async function load(force, full, retried){
   const t = tt();
   $('err').classList.remove('show');
   $('topCard').classList.add('loading');
@@ -1010,6 +1024,10 @@ async function load(force, full){
   } else {
     try {
       const [p, m] = await Promise.all([getJson('/profile', force), getJson('/models', force)]);
+      if ((!p.ok && p.data.error === 'token_required') || (!m.ok && m.data.error === 'token_required')) {
+        if (getToken()) { try { localStorage.removeItem(TOKEN_LS); } catch {} }   // a stored token that is refused is wrong: forget it
+        if (!retried && askToken()) return load(force, full, true);
+      }
       if (!p.ok) showError(p.data.error, p.data.message);
       else { profile = p.data; fromStorage.profile = false; }
       if (!m.ok) showError(m.data.error, m.data.message);
@@ -1021,7 +1039,7 @@ async function load(force, full){
         lsSet('mw_analytics_last', JSON.stringify({ profile, models }));
         // Google Sheets sync: the Worker builds the data itself; nothing is sent from the browser.
         try {
-          const sync = await fetch(WORKER_URL + '/sync', { method: 'POST' });
+          const sync = await fetch(WORKER_URL + '/sync', { method: 'POST', headers: authHeaders() });
           const result = await sync.json().catch(() => ({}));
           sheetsSyncStatus = result.ok
             ? (result.already_recorded ? bi('Google Sheets: הצילום הזה כבר נשמר.', 'Google Sheets: this snapshot was already recorded.') : bi('Google Sheets: הנתונים סונכרנו.', 'Google Sheets: data synced.'))
@@ -1035,7 +1053,7 @@ async function load(force, full){
       if (full && c.ok && c.data.available && !c.data.cached) lastCredits += c.data.credits_used || 0;
       if (full && c.ok && c.data.available) {
         try {
-          const cs = await fetch(WORKER_URL + '/sync-comments', { method: 'POST' });
+          const cs = await fetch(WORKER_URL + '/sync-comments', { method: 'POST', headers: authHeaders() });
           const cr = await cs.json().catch(() => ({}));
           commentsStatus += ' · ' + (cr.ok
             ? bi('Google Sheets (API_Comments): עודכן.', 'Google Sheets (API_Comments): updated.')
