@@ -962,7 +962,7 @@ function renderAll(){
 const COMMENTS_LS = 'mw_analytics_comments';
 let commentsInfo = null;      // last full-refresh result (Worker cache or this browser)
 let commentsStatus = '';
-try { commentsInfo = JSON.parse(lsGet(COMMENTS_LS) || 'null'); } catch {}
+try { if (lsGet('mw_dashboard_token')) commentsInfo = JSON.parse(lsGet(COMMENTS_LS) || 'null'); } catch {}
 
 // Overlay only the in-memory list. The API value is kept in comments_api and is never saved over the stored snapshots.
 function applyComments(){
@@ -1085,7 +1085,8 @@ $('langBtn').onclick = () => {
 window.addEventListener('hashchange', () => setView(location.hash.slice(1)));
 
 try {
-  const last = JSON.parse(lsGet('mw_analytics_last') || 'null');
+  // Without the token nothing saved in this browser is shown either: the dashboard stays empty until the token is entered.
+  const last = lsGet('mw_dashboard_token') ? JSON.parse(lsGet('mw_analytics_last') || 'null') : null;
   if (last) { profile = last.profile; models = last.models; fromStorage.profile = !!profile; fromStorage.models = !!models; }
 } catch {}
 setView(location.hash.slice(1));

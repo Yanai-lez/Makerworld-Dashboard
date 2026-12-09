@@ -232,38 +232,31 @@ r = await get('/sync-comments');
 check('/sync-comments rejects GET', r.status === 405);
 
 
-// ---- access control: nobody without the token can make the Worker spend api.sh credits ----
-reset(); commentCalls = [];
+// ---- access control: without the token the Worker returns nothing and never spends credits ----
 let a;
-for (const path of ['/profile', '/models', '/likes']) {
-  reset(); a = await get(path, null);
-  check(`no token + cold cache on ${path} -> 401 token_required, ZERO api.sh calls`, a.status === 401 && a.body.error === 'token_required' && apiCalls === 0);
+for (const path of ['/profile', '/models', '/likes', '/comments', '/models?refresh=1', '/comments?refresh=1']) {
+  reset(); commentCalls = []; a = await get(path, null);
+  check(`no token on ${path} -> 401 token_required, ZERO api.sh calls`, a.status === 401 && a.body.error === 'token_required' && apiCalls === 0 && commentCalls.length === 0);
 }
-reset(); a = await get('/models?refresh=1', null);
-check('no token + refresh=1 -> 401, zero api.sh calls', a.status === 401 && apiCalls === 0);
 reset(); a = await get('/models?refresh=1', 'wrong'.repeat(8));
-check('wrong token + refresh=1 -> 401, zero api.sh calls', a.status === 401 && apiCalls === 0);
-reset(); a = await get('/comments?refresh=1', null);
-check('no token + full refresh -> 401, zero api.sh calls', a.status === 401 && apiCalls === 0 && commentCalls.length === 0);
+check('wrong token -> 401, zero api.sh calls', a.status === 401 && apiCalls === 0);
 reset(); scriptCalls = []; a = await post('/sync', undefined, envS, null);
 check('no token + /sync -> 401, nothing sent to Sheets, zero api.sh calls', a.status === 401 && scriptCalls.length === 0 && apiCalls === 0);
 reset(); a = await post('/sync-comments', undefined, envS, null);
 check('no token + /sync-comments -> 401', a.status === 401);
-reset(); a = await get('/comments', null);
-check('no token + plain /comments still readable and free', a.status === 200 && a.body.available === false && apiCalls === 0);
 
-reset(); await get('/profile'); await get('/models');
+reset(); await get('/profile'); await get('/models'); await get('/comments?refresh=1');
 apiCalls = 0;
-a = await get('/models', null); const b2 = await get('/profile', null);
-check('with the data already cached, anyone can read it for free', a.status === 200 && b2.status === 200 && apiCalls === 0);
-a = await get('/models?refresh=1', null);
-check('...but still cannot force a refresh without the token', a.status === 401 && apiCalls === 0);
+a = await get('/models', null); const b2 = await get('/profile', null); const c3 = await get('/comments', null);
+check('even with data already cached, a request without the token gets NOTHING (no data leaked)', a.status === 401 && b2.status === 401 && c3.status === 401 && a.body.models === undefined && b2.body.likes_received === undefined && apiCalls === 0);
+a = await get('/models'); 
+check('with the token the cached data is served (free)', a.status === 200 && apiCalls === 0);
 
 reset(); const noSecret = { ...env, DASHBOARD_TOKEN: undefined };
-a = await worker.fetch(new Request('https://w.test/profile', { headers: { 'X-Dashboard-Token': '' } }), noSecret, ctx);
-check('DASHBOARD_TOKEN secret missing -> fails closed (no spending), even with an empty header', a.status === 401 && apiCalls === 0);
-a = await worker.fetch(new Request('https://w.test/profile', { headers: { 'X-Dashboard-Token': 'undefined' } }), noSecret, ctx);
-check('...and with the literal string "undefined" as the token', a.status === 401 && apiCalls === 0);
+for (const t of ['', 'undefined']) {
+  a = await worker.fetch(new Request('https://w.test/profile', { headers: { 'X-Dashboard-Token': t } }), noSecret, ctx);
+  check(`DASHBOARD_TOKEN secret missing -> fails closed (header "${t}")`, a.status === 401 && apiCalls === 0);
+}
 const pre = await worker.fetch(new Request('https://w.test/models', { method: 'OPTIONS', headers: { Origin: 'https://yanai-lez.github.io' } }), env, ctx);
 check('CORS preflight allows the X-Dashboard-Token header', /X-Dashboard-Token/.test(pre.headers.get('Access-Control-Allow-Headers') || ''));
 

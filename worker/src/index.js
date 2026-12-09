@@ -40,10 +40,11 @@ function json(body, status, cors) {
 
 // ---- Access control: only the dashboard owner can make the Worker spend api.sh credits ----
 // Everything that can call api.sh (refresh=1, a cold cache, the full refresh, the Google Sheets syncs) needs the
-// DASHBOARD_TOKEN secret in the X-Dashboard-Token header. Cached data stays readable by anyone and costs nothing.
+// DASHBOARD_TOKEN secret in the X-Dashboard-Token header. Reading the data needs it as well: without the token the
+// Worker returns nothing at all (not even cached data), so the dashboard is private to its owner.
 // Fails closed: with no DASHBOARD_TOKEN secret configured, nobody can spend credits.
 const NEEDS_TOKEN = { ok: false, status: 401, error: 'token_required',
-  message: 'This needs the dashboard token (nothing is cached right now, or a refresh was requested).' };
+  message: 'The dashboard token is required.' };
 
 function safeEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
@@ -482,8 +483,8 @@ export default {
       return json({ error: 'not_found' }, 404, cors);
 
     const user = env.MW_USER || '@user_3739418793';
+    if (!authorized) return denied();   // reads need the token too: nothing is returned to anyone else
     const force = url.searchParams.get('refresh') === '1';
-    if (force && !authorized) return denied();
 
     if (route === '/comments') {
       const r = await getComments(env, ctx, user, force);

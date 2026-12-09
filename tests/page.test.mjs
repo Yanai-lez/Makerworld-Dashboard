@@ -225,10 +225,17 @@ const kpiText = d => d.getElementById('kpis').textContent;
 // 16. a saved browser copy is flagged until fresh data arrives
 {
   const saved = JSON.stringify({ profile, models });
-  const { d } = await boot({ seed: { mw_analytics_last: saved }, failAll: true });
+  const { d } = await boot({ seed: { mw_analytics_last: saved, mw_dashboard_token: 'GOOD' }, failAll: true });
   check('stale saved copy is flagged when the Worker is unreachable', /עותק שמור בדפדפן/.test(d.getElementById('meta').textContent));
-  const { d: d2 } = await boot({ seed: { mw_analytics_last: saved } });
+  const { d: d2 } = await boot({ seed: { mw_analytics_last: saved, mw_dashboard_token: 'GOOD' } });
   check('saved-copy flag disappears after fresh data loads', !/עותק שמור בדפדפן/.test(d2.getElementById('meta').textContent));
+}
+
+// 16b. without the token a saved copy is NOT shown
+{
+  const saved = JSON.stringify({ profile, models });
+  const { d } = await boot({ seed: { mw_analytics_last: saved }, failAll: true });
+  check('no token -> the saved browser copy is not shown (page stays empty)', !/עותק שמור בדפדפן/.test(d.getElementById('meta').textContent) && !d.querySelector('.mcard'));
 }
 
 // 17. trends: one panel per series, null = gap, not 0 (structure only; NOT visually inspected)
