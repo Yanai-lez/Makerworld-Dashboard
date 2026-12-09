@@ -23,6 +23,7 @@ const profile = { followers: 120, following: 17, likes_received: 1051, downloads
 let fails = 0; const results = [];
 const check = (name, cond) => { results.push([name, !!cond]); if (!cond) fails++; };
 
+const commentCalls = []; const commentSyncs = []; let commentsReply = { available: false };
 let syncReply = { status: 200, body: { ok: true, snapshot_id: 'a|b' } }; const syncInits = [];
 async function boot({ storageThrows = false, profileFails = false, getItemThrows = false, modelsData = models, profileData = profile, seed = null, failAll = false } = {}) {
   const errors = [];
@@ -41,6 +42,8 @@ async function boot({ storageThrows = false, profileFails = false, getItemThrows
         if (url.includes('/profile')) return profileFails
           ? { ok: false, status: 502, json: async () => ({ error: 'upstream_error' }) }
           : { ok: true, status: 200, json: async () => profileData };
+        if (String(url).includes('/sync-comments')) { commentSyncs.push(init); return { ok: true, status: 200, json: async () => ({ ok: true }) }; }
+        if (String(url).includes('/comments')) { commentCalls.push(String(url)); return { ok: true, status: 200, json: async () => commentsReply }; }
         if (url.includes('/models')) return { ok: true, status: 200, json: async () => modelsData };
         return { ok: false, status: 404, json: async () => ({}) };
       };
@@ -245,8 +248,31 @@ const kpiText = d => d.getElementById('kpis').textContent;
 // 18. comments rule is disclosed as unverified
 {
   const { d } = await boot();
-  check('models tab says comment counting rule is unverified', /לא מאומת/.test(d.getElementById('modelCount').textContent));
+  check('models tab says comments need a full refresh and are missing, not 0', /בלי רענון מלא הערך חסר/.test(d.getElementById('modelCount').textContent));
+  check('status line says no full refresh was done yet', /עדיין לא בוצע רענון מלא/.test(d.getElementById('meta').textContent));
   check('unavailable list mentions the comment counting rule', /כלל הספירה של תגובות/.test(d.getElementById('unavail').textContent));
+}
+
+// 18b. two refresh buttons and the full-refresh flow
+{
+  commentCalls.length = 0; commentSyncs.length = 0; commentsReply = { available: false };
+  const { d, w } = await boot();
+  check('page has Refresh and Full refresh buttons', d.getElementById('refreshBtn').textContent === 'רענון' && d.getElementById('fullRefreshBtn').textContent === 'רענון מלא');
+  check('comments column shows no number before a full refresh (missing, not 0)', !/<b>0<\/b>/.test(d.querySelector('.mcard .st span:last-child').innerHTML) && /—/.test(d.querySelector('.mcard .st span:last-child').textContent));
+  check('page load reads the saved comments without refresh=1', commentCalls.length >= 1 && commentCalls.every(u => !u.includes('refresh=1')));
+  commentCalls.length = 0;
+  d.getElementById('refreshBtn').click(); await new Promise(r => setTimeout(r, 200));
+  check('normal refresh never asks for a comments recount', commentCalls.length >= 1 && commentCalls.every(u => !u.includes('refresh=1')) && commentSyncs.length === 0);
+  const cm = {}; models.models.forEach((m, i) => { cm[m.id] = { others: i + 10, api_comment_count: 1, api_rating_count: 2 }; });
+  commentsReply = { available: true, cached: false, fetched_at: new Date().toISOString(), credits_used: 27, complete: true, models: cm };
+  commentCalls.length = 0;
+  w.confirm = () => false; d.getElementById('fullRefreshBtn').click(); await new Promise(r => setTimeout(r, 100));
+  check('cancelling the confirmation does nothing', commentCalls.length === 0);
+  w.confirm = () => true; d.getElementById('fullRefreshBtn').click(); await new Promise(r => setTimeout(r, 300));
+  check('full refresh asks for refresh=1 once', commentCalls.filter(u => u.includes('refresh=1')).length === 1);
+  check('full refresh sends the saved result to Google Sheets (no body)', commentSyncs.length === 1 && commentSyncs[0].method === 'POST' && commentSyncs[0].body === undefined);
+  check('comments column now shows the others-count, not the API field', d.querySelector('.mcard .st span:last-child b').textContent.trim() !== '' && /1[0-9]|2[0-9]|3[0-9]/.test(d.querySelector('.mcard .st span:last-child b').textContent));
+  check('status line shows the full-refresh time', /נספרו ברענון מלא/.test(d.getElementById('meta').textContent));
 }
 
 // 19. Google Sheets sync: the browser sends NO data, the Worker builds it

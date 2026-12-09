@@ -16,6 +16,7 @@ const mkModels = (n, type, start) => Array.from({ length: n }, (_, i) => ({
 let cfg = { '3d': 27, '2d': 0 };
 let shortPage = false;
 let apiCalls = 0;
+let commentCalls = []; let failCommentId = null;
 let stampMode = null; // null = api.sh sends no fetched_at/cached; 'cold'/'warm' = it does
 const realFetch = globalThis.fetch;
 let scriptCalls = []; let scriptMode = 'ok';
@@ -28,6 +29,13 @@ globalThis.fetch = async (url, init) => {
   }
   apiCalls++;
   const u = new URL(url);
+  if (u.pathname === '/makerworld/v1/model/comments') {
+    commentCalls.push(Object.fromEntries(u.searchParams));
+    const id = u.searchParams.get('id');
+    if (id === failCommentId) return new Response('{}', { status: 502 });
+    return new Response(JSON.stringify({ model_id: Number(id), kind: 'all', total: Number(id) % 7, comment_count: 2, rating_count: 4,
+      items: [], next_offset: null, credits_used: 1 }), { status: 200 });
+  }
   if (u.pathname === '/makerworld/v1/user')
     return new Response(JSON.stringify({ likes_received: 1051, level: null, credits_used: 1,
       ...(stampMode ? { fetched_at: '2026-11-30T08:00:00Z', cached: stampMode === 'warm' } : {}) }), { status: 200 });
@@ -177,6 +185,50 @@ reset();
 await get('/profile');
 apiCalls = 0; await get('/profile');
 check('in-flight sharing does not stop later cache hits', apiCalls === 0);
+
+
+// ---- comments count (full refresh only) ----
+reset(); commentCalls = [];
+r = await get('/comments');
+check('/comments with no saved result -> available:false and costs nothing', r.status === 200 && r.body.available === false && apiCalls === 0);
+await get('/models'); await get('/profile');
+check('normal /models and /profile never call /model/comments', commentCalls.length === 0);
+
+reset(); commentCalls = []; failCommentId = null;
+r = await get('/comments?refresh=1');
+check('full refresh returns a count for each of the 27 models', r.status === 200 && Object.keys(r.body.models).length === 27 && r.body.credits_used === 27);
+check('full refresh uses kind=all and limit=1 (cheap, replies not counted)', commentCalls.length === 27 && commentCalls.every(c => c.kind === 'all' && c.limit === '1'));
+const someId = Object.keys(r.body.models)[3];
+check('count equals the API total field (not the API comment_count)', r.body.models[someId].others === Number(someId) % 7 && r.body.models[someId].api_comment_count === 2 && r.body.models[someId].api_rating_count === 4);
+check('complete is true and failed is empty when every call worked', r.body.complete === true && r.body.failed.length === 0);
+const callsAfterFull = apiCalls;
+r = await get('/comments?refresh=1');
+check('a second full refresh within 30 min is throttled and costs nothing', r.body.throttled === true && apiCalls === callsAfterFull);
+r = await get('/comments');
+check('plain /comments serves the saved result with no api.sh calls', r.body.available === true && r.body.cached === true && apiCalls === callsAfterFull);
+
+reset(); commentCalls = [];
+const firstId = String(40000);
+failCommentId = firstId;
+r = await get('/comments?refresh=1');
+check('a failed model is null (unknown), never 0, and the result is marked incomplete', r.body.models[firstId] === null && r.body.complete === false && r.body.failed[0].id === firstId);
+check('the other models are still counted when one fails', Object.values(r.body.models).filter(v => v && typeof v.others === 'number').length === 26);
+failCommentId = null;
+
+// /sync-comments
+reset(); scriptCalls = [];
+r = await post('/sync-comments', undefined, envS);
+check('/sync-comments without saved data -> 409 no_comments_data, nothing sent', r.status === 409 && r.body.error === 'no_comments_data' && scriptCalls.length === 0);
+await get('/comments?refresh=1');
+apiCalls = 0; scriptCalls = [];
+r = await post('/sync-comments', undefined, envS);
+check('/sync-comments sends the saved result to Sheets with action=comments', r.status === 200 && scriptCalls.length === 1 && scriptCalls[0].action === 'comments' && scriptCalls[0].rows.length === 27);
+check('/sync-comments uses no api.sh credits', apiCalls === 0);
+check('/sync-comments rows carry comments_others and the API fields', scriptCalls[0].rows.every(x => typeof x.comments_others === 'number' && x.api_comment_count === 2 && x.api_rating_count === 4));
+r = await post('/sync-comments', undefined, env);
+check('/sync-comments without Sheets secrets -> 503', r.status === 503 && r.body.error === 'sheets_not_configured');
+r = await get('/sync-comments');
+check('/sync-comments rejects GET', r.status === 405);
 
 globalThis.fetch = realFetch;
 console.log(fails ? `\nworker: ${fails} FAILED` : '\nworker: ALL PASSED');
