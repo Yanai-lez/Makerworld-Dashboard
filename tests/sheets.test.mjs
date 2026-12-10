@@ -190,5 +190,42 @@ const cpayload = (over = {}) => ({ action: 'comments', token: TOKEN, snapshot_id
 { const e = makeEnv(); e.sandbox.setSyncToken(TOKEN); e.post(payload()); e.post(cpayload());
   check('comments sync leaves the four snapshot tabs untouched', e.sheets.get('API_Models').rows.length === 4 && e.sheets.get('API_History').rows.length === 2); }
 
+// history: one row per change in numbers
+const rows = (e, n) => e.sheets.get(n).rows.length - 1;
+const T = h => `2026-12-01T${h}:00:00Z`;
+const at = (id, hour, models) => { const p = payload({ snapshot_id: id, fetched_at: T(hour) }, models); p.profile.fetched_at = T(hour); p.models.fetched_at = T(hour); return p; };
+const fresh = () => { const e = makeEnv(); e.sandbox.setSyncToken(TOKEN); return e; };
+const state = e => JSON.stringify([...e.sheets].map(([n, s]) => [n, s.rows]));
+
+// 1. the same snapshot sent again (including one whose history row was skipped)
+{ const e = fresh(); e.post(at('A', '10')); e.post(at('B', '11'));
+  const before = state(e);
+  const r1 = e.post(at('A', '10')), r2 = e.post(at('B', '11'));
+  check('resend of a recorded snapshot -> already_recorded', r1.already_recorded === true);
+  check('resend of a SKIPPED snapshot -> already_recorded', r2.already_recorded === true);
+  check('resend changes nothing in any tab', state(e) === before); }
+
+// 2. new snapshot, same numbers, different time
+{ const e = fresh(); e.post(at('A', '10')); const r = e.post(at('B', '11'));
+  check('same numbers -> no new history row', r.ok === true && r.history_appended === false && rows(e, 'API_History') === 1);
+  check('same numbers -> still logged in API_Raw', rows(e, 'API_Raw') === 2);
+  check('same numbers -> API_Models refreshed to the new snapshot', e.sheets.get('API_Models').rows[1][0] === 'B');
+  check('same numbers -> no new per-model rows', rows(e, 'API_Model_History') === 3);
+  const h = e.sheets.get('API_History').rows;
+  h[1] = h[1].map((v, i) => i >= h[0].indexOf('models_count') && typeof v === 'number' ? String(v) : v);
+  check('number stored as text is not a change', e.post(at('C', '12')).history_appended === false);
+  h[1][h[0].indexOf('profile_level')] = 0;
+  check('0 and blank (unknown) ARE different', e.post(at('D', '13')).history_appended === true); }
+
+// 3. old snapshot arriving late
+{ const e = fresh(); e.post(at('A', '10')); e.post(at('C', '12'));   // C is skipped in history
+  const models = JSON.stringify(e.sheets.get('API_Models').rows);
+  const r = e.post(at('B', '11', [model(7)]));                        // older than C, newer than the last history row
+  check('late snapshot does not overwrite API_Models', r.models_table_updated === false && JSON.stringify(e.sheets.get('API_Models').rows) === models);
+  check('late snapshot adds no per-model rows', r.model_history_rows === 0);
+  check('late snapshot with different numbers is still logged', r.history_appended === true && rows(e, 'API_History') === 2 && rows(e, 'API_Raw') === 3); }
+{ const e = fresh(); e.post(at('B', '11')); const r = e.post(at('A', '10'));
+  check('late snapshot with identical numbers adds no history row', r.history_appended === false && rows(e, 'API_History') === 1 && rows(e, 'API_Raw') === 2); }
+
 console.log(fails ? `\nsheets: ${fails} FAILED` : '\nsheets: ALL PASSED');
 process.exit(fails ? 1 : 0);

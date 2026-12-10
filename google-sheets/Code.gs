@@ -116,18 +116,21 @@ function handleSync_(e) {
     // 1. Duplicate check FIRST: a repeated snapshot must change nothing.
     const lastRow = historySheet.getLastRow();
     const priorIds = lastRow > 1 ? historySheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues().flat() : [];
-    if (priorIds.includes(snapshotId)) {
+    const rawLast = rawSheet.getLastRow();
+    const rawIds = rawLast > 1 ? rawSheet.getRange(2, 1, rawLast - 1, 1).getDisplayValues().flat() : [];
+    if (priorIds.includes(snapshotId) || rawIds.includes(snapshotId)) {
       return output({ ok: true, already_recorded: true, snapshot_id: snapshotId }, 200);
     }
 
     // 2. Is this snapshot the newest one we have seen?
     let newestRecorded = 0;
-    if (lastRow > 1) {
-      historySheet.getRange(2, 2, lastRow - 1, 1).getValues().flat().forEach(v => {
+    [[historySheet, lastRow], [rawSheet, rawLast]].forEach(([sheet, last]) => {
+      if (last <= 1) return;
+      sheet.getRange(2, 2, last - 1, 1).getValues().flat().forEach(v => {
         const t = v instanceof Date ? v.getTime() : Date.parse(v);
         if (!isNaN(t) && t > newestRecorded) newestRecorded = t;
       });
-    }
+    });
     const isNewest = fetchedAt.getTime() >= newestRecorded;
 
     // 3. Replace only this integration's own current-model table, and only with the newest data.
@@ -181,8 +184,7 @@ function handleSync_(e) {
     // With no known value at all the sum is unknown (blank), not 0.
     const sumOf = k => models.models.length - agg[k].missing > 0 ? agg[k].sum : '';
     const p = profile;
-    const historyRow = historySheet.getLastRow() + 1;
-    historySheet.appendRow([
+    const row = [
       snapshotId, fetchedAt, parseDateOrBlank(body.upstream_fetched_at), booleanOrBlank(body.upstream_cached),
       clean(models.source), models.total,
       numericOrBlank(p.followers), numericOrBlank(p.following), numericOrBlank(p.likes_received),
@@ -191,9 +193,15 @@ function handleSync_(e) {
       sumOf('likes'), agg.likes.missing, sumOf('downloads'), agg.downloads.missing,
       sumOf('prints'), agg.prints.missing, sumOf('boosts'), agg.boosts.missing,
       sumOf('collections'), agg.collections.missing, sumOf('comments'), agg.comments.missing
-    ]);
-
-    historySheet.getRange(historyRow, 2, 1, 2).setNumberFormat(DATETIME_FORMAT); // fetched_at, upstream_fetched_at
+    ];
+    // Append only when a number differs from the last row. Columns 1-5 (id, times, cache flag, source) are ignored.
+    const FIRST = HISTORY_HEADERS.indexOf('models_count');
+    const last = lastRow > 1 ? historySheet.getRange(lastRow, 1, 1, HISTORY_HEADERS.length).getValues()[0] : null;
+    const historyChanged = !last || row.some((v, i) => i >= FIRST && !sameMetric_(v, last[i]));
+    if (historyChanged) {
+      historySheet.appendRow(row);
+      historySheet.getRange(lastRow + 1, 2, 1, 2).setNumberFormat(DATETIME_FORMAT); // fetched_at, upstream_fetched_at
+    }
 
     // 5. Raw backup WITHOUT the token.
     const { token, ...safeBody } = body;
@@ -204,7 +212,7 @@ function handleSync_(e) {
 
     return output({
       ok: true, snapshot_id: snapshotId, models_written: isNewest ? models.models.length : 0,
-      models_table_updated: isNewest, model_history_rows: modelHistoryRows, history_rows: Math.max(0, historySheet.getLastRow() - 1)
+      models_table_updated: isNewest, history_appended: historyChanged, model_history_rows: modelHistoryRows, history_rows: Math.max(0, historySheet.getLastRow() - 1)
     }, 200);
   } catch (err) {
     return output({ ok: false, error: 'server_error', message: String(err && err.message || err) }, 500);
@@ -253,6 +261,13 @@ function getSheet(ss, name, headers) {
   }
   const existing = sheet.getRange(1, 1, 1, headers.length).getValues()[0].map(String);
   return existing.join('\u0001') === headers.join('\u0001') ? sheet : null;
+}
+
+// Blank (unknown) equals only blank, never 0. A number stored as text equals the same number.
+// Anything else (e.g. a Date from a hand-formatted cell) counts as different, so a row is added rather than lost.
+function sameMetric_(a, b) {
+  const norm = v => (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v))) ? Number(v) : v;
+  return norm(a) === norm(b);
 }
 
 function numericOrBlank(value) { return typeof value === 'number' && Number.isFinite(value) ? value : ''; }
