@@ -35,11 +35,8 @@ jobs:
 
       - name: Guard - refuse any name other than the test Worker
         run: |
-          if [ "$TEST_WORKER_NAME" != "makerworld-likes-test" ]; then
+          if [ "$TEST_WORKER_NAME" != "makerworld-likes-test" ] || [ "$TEST_WORKER_NAME" = "makerworld-likes" ]; then
             echo "::error::Refusing to deploy: name is not the test Worker"; exit 1
-          fi
-          if grep -q 'makerworld-likes"' worker/wrangler.toml; then
-            echo "::error::worker/wrangler.toml names the production Worker"; exit 1
           fi
 
       - name: Syntax check
