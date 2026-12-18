@@ -172,6 +172,7 @@ svg.chart{width:100%;height:auto;display:block}
     </div>
     <div class="actions">
       <button class="btn" id="langBtn" type="button"></button>
+      <button class="btn" id="logoutBtn" type="button">התנתקות</button>
       <button class="btn primary" id="refreshBtn" type="button"></button>
       <button class="btn" id="fullRefreshBtn" type="button"></button>
     </div>
@@ -1009,6 +1010,27 @@ async function askToken(){
     return res.ok;
   } catch { return false; }
 }
+
+async function logout(){
+  const button = $('logoutBtn');
+  button.disabled = true;
+  try {
+    const res = await fetch(WORKER_URL + '/auth/logout', {
+      method: 'POST', credentials: 'include'
+    });
+    if (!res.ok) throw new Error('logout_failed');
+    profile = null; models = null; commentsInfo = null;
+    fromStorage.profile = false; fromStorage.models = false;
+    for (const key of ['mw_analytics_last', 'mw_analytics_comments']) {
+      try { localStorage.removeItem(key); } catch {}
+    }
+    location.reload();
+  } catch {
+    button.disabled = false;
+    alert(bi('ההתנתקות נכשלה. נסה שוב.', 'Logout failed. Please try again.'));
+  }
+}
+$('logoutBtn').addEventListener('click', logout);
 
 /* ---------- loading ---------- */
 async function getJson(path, force){
