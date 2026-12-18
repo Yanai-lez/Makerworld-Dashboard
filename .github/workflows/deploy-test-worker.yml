@@ -44,12 +44,33 @@ jobs:
         run: node --check src/index.js
 
       - name: Deploy test Worker (static files + API, same origin)
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_TEST_API_TOKEN }}
-          accountId: 0ba8db3116a5929669ea4b5f4fcbf66f
-          workingDirectory: worker
-          command: deploy --name makerworld-likes-test
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TEST_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 0ba8db3116a5929669ea4b5f4fcbf66f
+        working-directory: worker
+        shell: bash
+        run: |
+          set +e
+          output=$(npx --yes wrangler@3.90.0 deploy --name makerworld-likes-test 2>&1)
+          status=$?
+          set -e
+          printf '%s\n' "$output"
+
+          if [ "$status" -eq 0 ]; then
+            exit 0
+          fi
+
+          # Wrangler 3.90 can upload successfully, then fail only while looking up
+          # the account-wide workers.dev subdomain for its success banner.
+          # Accept ONLY that exact post-upload failure; all other failures remain fatal.
+          if printf '%s' "$output" | grep -Fq 'Uploaded makerworld-likes-test' \
+            && printf '%s' "$output" | grep -Fq '/workers/subdomain' \
+            && printf '%s' "$output" | grep -Fq 'Authentication error [code: 10000]'; then
+            echo "::warning::Worker upload succeeded. Wrangler could not read the account-wide workers.dev subdomain; continuing with the test-only secret setup."
+            exit 0
+          fi
+
+          exit "$status"
 
       - name: Set test session secret on the test Worker only
         env:
@@ -58,7 +79,7 @@ jobs:
           TEST_DASHBOARD_TOKEN: ${{ secrets.TEST_DASHBOARD_TOKEN }}
         working-directory: worker
         run: |
-          printf '%s' "$TEST_DASHBOARD_TOKEN" | npx --yes wrangler@3 secret put DASHBOARD_TOKEN --name makerworld-likes-test
+          printf '%s' "$TEST_DASHBOARD_TOKEN" | npx --yes wrangler@3.90.0 secret put DASHBOARD_TOKEN --name makerworld-likes-test
 
       - name: Print the test URL
         run: |
