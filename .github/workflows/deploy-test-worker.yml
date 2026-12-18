@@ -1,7 +1,7 @@
 name: Deploy TEST dashboard Worker
 
-# TEST ONLY. Deploys the dashboard (Worker + static files) to makerworld-likes-test.
-# Manual start only. It cannot deploy to Production: the Worker name is fixed below and checked before deploy.
+# TEST ONLY. Deploys makerworld-likes-test (Worker + static files) using worker/wrangler.test.toml.
+# Manual start only. It never reads, creates or overwrites Secrets: it only checks that they exist.
 on:
   workflow_dispatch:
 
@@ -14,6 +14,7 @@ concurrency:
 
 env:
   TEST_WORKER_NAME: makerworld-likes-test
+  CF_ACCOUNT_ID: 0ba8db3116a5929669ea4b5f4fcbf66f
 
 jobs:
   deploy-test:
@@ -22,33 +23,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check required secrets exist (values are never printed)
-        env:
-          CLOUDFLARE_TEST_API_TOKEN: ${{ secrets.CLOUDFLARE_TEST_API_TOKEN }}
-          TEST_SESSION_SECRET: ${{ secrets.TEST_SESSION_SECRET }}
-          TEST_SERVICE_TOKEN: ${{ secrets.TEST_SERVICE_TOKEN }}
-          TEST_API_KEY: ${{ secrets.TEST_API_KEY }}
-        run: |
-          missing=0
-          [ -n "$CLOUDFLARE_TEST_API_TOKEN" ] || { echo "::error::Missing secret CLOUDFLARE_TEST_API_TOKEN"; missing=1; }
-          [ -n "$TEST_SESSION_SECRET" ] || { echo "::error::Missing secret TEST_SESSION_SECRET"; missing=1; }
-          [ -n "$TEST_SERVICE_TOKEN" ] || { echo "::error::Missing secret TEST_SERVICE_TOKEN"; missing=1; }
-          [ -n "$TEST_API_KEY" ] || { echo "::error::Missing secret TEST_API_KEY"; missing=1; }
-          [ ${#TEST_SESSION_SECRET} -ge 32 ] || { echo "::error::TEST_SESSION_SECRET must be at least 32 characters"; missing=1; }
-          [ ${#TEST_SERVICE_TOKEN} -ge 32 ] || { echo "::error::TEST_SERVICE_TOKEN must be at least 32 characters"; missing=1; }
-          exit "$missing"
-
       - name: Guard - refuse any name other than the test Worker
+        working-directory: worker
         run: |
-          if [ "$TEST_WORKER_NAME" != "makerworld-likes-test" ] || [ "$TEST_WORKER_NAME" = "makerworld-likes" ]; then
-            echo "::error::Refusing to deploy: name is not the test Worker"; exit 1
-          fi
+          grep -qx 'name = "makerworld-likes-test"' wrangler.test.toml || { echo "::error::wrangler.test.toml is not the test Worker"; exit 1; }
+          [ "$TEST_WORKER_NAME" = "makerworld-likes-test" ] || { echo "::error::Refusing: not the test Worker"; exit 1; }
 
       - name: Syntax check
         working-directory: worker
         run: node --check src/index.js
 
-      - name: Deploy test Worker (static files + API, same origin)
+      - name: Check Test Secrets exist on the Cloudflare Worker (names only, values never read or changed)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TEST_API_TOKEN }}
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::Missing secret CLOUDFLARE_TEST_API_TOKEN"; exit 1; }
+          names=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$TEST_WORKER_NAME/secrets" \
+            | grep -o '"name":"[A-Z_]*"' || true)
+          missing=0
+          for s in SESSION_SECRET SERVICE_TOKEN API_KEY; do
+            printf '%s' "$names" | grep -q "\"$s\"" || { echo "::error::Test Worker is missing Secret $s (set it once in Cloudflare; this workflow does not create or overwrite it)"; missing=1; }
+          done
+          exit "$missing"
+
+      - name: Deploy test Worker with the TEST config only
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TEST_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 0ba8db3116a5929669ea4b5f4fcbf66f
@@ -56,53 +55,20 @@ jobs:
         shell: bash
         run: |
           set +e
-          output=$(npx --yes wrangler@3.90.0 deploy --name makerworld-likes-test 2>&1)
+          output=$(npx --yes wrangler@3.90.0 deploy -c wrangler.test.toml --name makerworld-likes-test 2>&1)
           status=$?
           set -e
           printf '%s\n' "$output"
-
-          if [ "$status" -eq 0 ]; then
-            exit 0
-          fi
-
-          # Wrangler 3.90 can upload successfully, then fail only while looking up
-          # the account-wide workers.dev subdomain for its success banner.
-          # Accept ONLY that exact post-upload failure; all other failures remain fatal.
+          if [ "$status" -eq 0 ]; then exit 0; fi
+          # Wrangler 3.90 can upload, then fail only while reading the account workers.dev subdomain.
+          # Accept ONLY that exact post-upload failure; all other failures stay fatal.
           if printf '%s' "$output" | grep -Fq 'Uploaded makerworld-likes-test' \
             && printf '%s' "$output" | grep -Fq '/workers/subdomain' \
             && printf '%s' "$output" | grep -Fq 'Authentication error [code: 10000]'; then
-            echo "::warning::Worker upload succeeded. Wrangler could not read the account-wide workers.dev subdomain; continuing with the test-only secret setup."
+            echo "::warning::Upload succeeded; Wrangler could not read the workers.dev subdomain. Not a deploy failure."
             exit 0
           fi
-
           exit "$status"
-
-      - name: Set session signing secret on the test Worker only
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TEST_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: 0ba8db3116a5929669ea4b5f4fcbf66f
-          TEST_SESSION_SECRET: ${{ secrets.TEST_SESSION_SECRET }}
-        working-directory: worker
-        run: |
-          printf '%s' "$TEST_SESSION_SECRET" | npx --yes wrangler@3.90.0 secret put SESSION_SECRET --name makerworld-likes-test
-
-      - name: Set Admin service token on the test Worker only
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TEST_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: 0ba8db3116a5929669ea4b5f4fcbf66f
-          TEST_SERVICE_TOKEN: ${{ secrets.TEST_SERVICE_TOKEN }}
-        working-directory: worker
-        run: |
-          printf '%s' "$TEST_SERVICE_TOKEN" | npx --yes wrangler@3.90.0 secret put SERVICE_TOKEN --name makerworld-likes-test
-
-      - name: Set upstream API key on the test Worker only
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TEST_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: 0ba8db3116a5929669ea4b5f4fcbf66f
-          TEST_API_KEY: ${{ secrets.TEST_API_KEY }}
-        working-directory: worker
-        run: |
-          printf '%s' "$TEST_API_KEY" | npx --yes wrangler@3.90.0 secret put API_KEY --name makerworld-likes-test
 
       - name: Print the test URL
         run: |
