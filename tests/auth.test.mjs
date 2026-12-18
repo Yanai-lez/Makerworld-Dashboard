@@ -12,7 +12,7 @@ const SVC = 'V'.repeat(40);
 const FAM = 'fam_auth';
 
 // ---- Admin stub: one-time handoff codes, single-use renew nonces, family revocation ----
-const admin = { codesUsed: new Set(), nonceUsed: new Set(), revoked: new Set(), calls: [], badServiceToken: false };
+const admin = { codesUsed: new Set(), nonceUsed: new Set(), revoked: new Set(), calls: [], badServiceToken: false, kind: 'dashboard' };
 const adminStub = {
   fetch: async (url, init) => {
     const path = new URL(url).pathname;
@@ -22,7 +22,8 @@ const adminStub = {
     if (path === '/api/handoff/token') {
       if (b.signature !== 'SIG_OK' || b.code !== 'GOOD' || admin.codesUsed.has(b.code)) return new Response('{}', { status: 401 });
       admin.codesUsed.add(b.code);
-      return Response.json({ family_id: FAM });
+      if (admin.kind !== 'dashboard') return Response.json({ family_id: FAM, kind: admin.kind });
+      return Response.json({ family_id: FAM, kind: 'dashboard' });
     }
     if (path === '/api/handoff/renew') {
       if (b.nonce === undefined) return Response.json({ nonce: 'N1' });
@@ -65,6 +66,14 @@ r = await handoff({ code: 'GOOD', signature: 'SIG_OK', public_key: {} }, 'https:
 check('handoff from foreign origin -> 403', r.status === 403);
 r = await call('/auth/handoff', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 check('handoff without Origin -> 403', r.status === 403);
+
+// 3b. decision 4: a device-kind family (regular user) cannot open the dashboard, even with a valid signature
+{
+  admin.codesUsed.clear(); admin.kind = 'device';
+  const rd = await handoff({ code: 'GOOD', signature: 'SIG_OK', public_key: {} });
+  check('device-kind family is refused by the dashboard (regular users blocked)', rd.status === 401 && !rd.headers.get('Set-Cookie'));
+  admin.kind = 'dashboard'; admin.codesUsed.clear();
+}
 
 // 4. valid handoff -> HttpOnly Secure SameSite=Strict cookie, no token in the body
 reset();

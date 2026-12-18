@@ -114,7 +114,8 @@ export async function exchangeHandoff(env, body, now = Date.now()) {
   const r = await adminCall(env, '/api/handoff/token', { code: body.code, signature: body.signature, public_key: body.public_key });
   if (!r.ok) return null;
   const d = await r.json();
-  if (typeof d?.family_id !== 'string') return null;
+  // Only a dashboard family may open the dashboard. Device families (regular users, pending permission enforcement) are refused.
+  if (typeof d?.family_id !== 'string' || d.kind !== 'dashboard') return null;
   return { fam: d.family_id, iat: now, abs: now + ABSOLUTE_MS };
 }
 

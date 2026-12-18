@@ -9,7 +9,8 @@ spend api.sh credits or read the stored data needs a valid dashboard session.
    issues a one-time handoff code, valid for 60 seconds.
 2. The dashboard signs that code with a key pair kept in the browser's IndexedDB. The private key is
    not exportable. The public key is registered with the Admin Center.
-3. The dashboard Worker exchanges code plus signature with the Admin Center and sets a cookie:
+3. The dashboard Worker exchanges code plus signature with the Admin Center. The Admin creates a separate
+   `dashboard` family linked to the owner's Admin family. Only a `dashboard` family is accepted; any other kind (for example a device family) is refused. The Worker then sets a cookie:
    `mw_dash`, with `HttpOnly; Secure; SameSite=Strict; Path=/`.
 4. The browser holds only that cookie. No bearer token is stored in localStorage, sessionStorage or
    the page, and no `Authorization` or `X-Dashboard-Token` header is sent.
@@ -24,6 +25,11 @@ spend api.sh credits or read the stored data needs a valid dashboard session.
 - Renewal uses a single-use nonce from the Admin Center, signed with the browser's private key.
 - Logout (`POST /auth/logout`, same-origin only) clears the cookie and revokes the family at the
   Admin Center immediately.
+
+## Separate logins (decision 1)
+
+- Logging out of the dashboard ends only the dashboard family. The Admin Center stays logged in.
+- Logging out of the Admin Center ends the linked dashboard family too: a dashboard family is live only while its parent Admin family is live.
 
 ## Revocation
 
