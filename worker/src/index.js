@@ -88,7 +88,7 @@ const sessionCookie = (value, maxAge) =>
 // Routes that the Worker answers itself. Everything else GET is served from the static assets.
 const API_ROUTES = new Set(['/likes', '/profile', '/models', '/comments', '/sync', '/sync-comments']);
 const ALLOWED_ORIGIN_LIST = env => (env.ALLOWED_ORIGINS || 'https://yanai-lez.github.io').split(',').map(s => s.trim());
-const originOk = (origin, url, env) => origin === '' || origin === url.origin || ALLOWED_ORIGIN_LIST(env).includes(origin);
+const originOk = (origin, url, env) => origin !== '' && (origin === url.origin || ALLOWED_ORIGIN_LIST(env).includes(origin));
 
 // Decide whether a cached result may be served. A forced refresh only
 // bypasses the cache when the cached copy is older than MIN_FORCE_INTERVAL_MS.
