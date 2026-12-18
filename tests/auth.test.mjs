@@ -48,6 +48,20 @@ check('tampered cookie -> 401', r.status === 401);
 r = await call('/sync', { method: 'POST', headers: { Cookie: cookie, Origin: 'https://evil.test' } });
 check('cross-origin POST with cookie -> denied', r.status === 401 || r.status === 403);
 
+// 8a. correctly signed cookie whose expiry has passed is refused
+{
+  const { createHmac } = await import('node:crypto');
+  const old = String(Date.now() - 60000);
+  const sig = createHmac('sha256', TOK).update('mw-dash-session:' + old).digest('base64url');
+  r = await call('/likes', { headers: { Cookie: 'mw_dash=' + old + '.' + sig } });
+  check('correctly signed but expired cookie -> 401', r.status === 401);
+}
+// 8b. secret rotation invalidates a previously valid cookie
+{
+  const rotated = { ...env, DASHBOARD_TOKEN: 'F'.repeat(32) };
+  r = await worker.fetch(new Request(ORIGIN + '/likes', { headers: { Cookie: cookie } }), rotated, ctx);
+  check('after secret rotation the old cookie -> 401', r.status === 401);
+}
 // 8. expired cookie rejected: craft with past expiry signed by the same secret is not possible here, so
 //    check that an expiry in the past (signature mismatch) is also rejected
 r = await call('/likes', { headers: { Cookie: 'mw_dash=1000.abc' } });
