@@ -993,10 +993,12 @@ async function loadComments(full){
   return r;
 }
 
-/* ---------- Admin Center handoff ---------- */
+/* ---------- Admin Center handoff ----------
+   The session is an HttpOnly cookie set by this Worker. The browser keeps only the WebCrypto key (IndexedDB, not exportable).
+   No bearer token and no family id is stored in the page. */
 const ADMIN_URL = 'https://makerworld-admin-test.yanai-lez.workers.dev';
 const KEY_DB = 'mw_handoff_keys_v1', KEY_STORE = 'keys', KEY_ID = 'dashboard';
-let handoffToken = null, handoffFamily = null;
+const hasIDB = () => { try { return typeof indexedDB !== 'undefined' && !!indexedDB; } catch { return false; } };
 
 function openKeyDb(){
   return new Promise((resolve,reject)=>{
@@ -1006,6 +1008,7 @@ function openKeyDb(){
   });
 }
 async function keyGet(){
+  if(!hasIDB()) return null;
   const db=await openKeyDb();
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(KEY_STORE,'readonly'), r=tx.objectStore(KEY_STORE).get(KEY_ID);
@@ -1020,6 +1023,7 @@ async function keyPut(value){
   });
 }
 async function keyDelete(){
+  if(!hasIDB()) return;
   const db=await openKeyDb();
   return new Promise((resolve,reject)=>{
     const tx=db.transaction(KEY_STORE,'readwrite'); tx.objectStore(KEY_STORE).delete(KEY_ID);
@@ -1028,9 +1032,10 @@ async function keyDelete(){
 }
 const b64url = bytes => {
   let bin=''; for(const b of new Uint8Array(bytes)) bin+=String.fromCharCode(b);
-  return btoa(bin).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
+  return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 };
 async function getOrCreateKeys(){
+  if(!hasIDB()) throw new Error('הדפדפן הזה לא תומך בשמירת מפתח מאובטח.');
   let saved=await keyGet();
   if(saved?.privateKey && saved?.publicKey) return saved;
   const pair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
@@ -1041,24 +1046,25 @@ async function getOrCreateKeys(){
 async function signText(privateKey,text){
   return b64url(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},privateKey,new TextEncoder().encode(text)));
 }
+// Handoff: the one-time code from the Admin Center, signed with the local key. The Worker sets the cookie.
 async function exchangeCode(code){
   const keys=await keyGet(); if(!keys) throw new Error('מפתח החיבור המקומי לא נמצא.');
   const signature=await signText(keys.privateKey,'handoff:'+code);
-  const r=await fetch(ADMIN_URL+'/api/handoff/token',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code,signature,public_key:keys.publicKey})});
-  const d=await r.json(); if(!r.ok||!d.token) throw new Error(d.error||'אישור החיבור נכשל.');
-  handoffToken=d.token; handoffFamily=d.family_id;
-  try{sessionStorage.setItem('mw_handoff_family',handoffFamily);}catch{}
+  const r=await fetch(WORKER_URL+'/auth/handoff',{method:'POST',credentials:'include',headers:{'content-type':'application/json'},
+    body:JSON.stringify({code,signature,public_key:keys.publicKey})});
+  if(!r.ok) throw new Error('אישור החיבור נכשל.');
 }
-async function renewToken(){
-  const keys=await keyGet(); if(!keys) return false;
-  let family=''; try{family=sessionStorage.getItem('mw_handoff_family')||localStorage.getItem('mw_handoff_family')||'';}catch{}
-  if(!family) return false;
-  const first=await fetch(ADMIN_URL+'/api/handoff/renew',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({family_id:family})});
-  const n=await first.json(); if(!first.ok||!n.nonce) return false;
-  const signature=await signText(keys.privateKey,'renew:'+family+':'+n.nonce);
-  const second=await fetch(ADMIN_URL+'/api/handoff/renew',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({family_id:family,nonce:n.nonce,signature})});
-  const d=await second.json(); if(!second.ok||!d.token) return false;
-  handoffToken=d.token; handoffFamily=d.family_id; return true;
+// Renewal (15-minute window): step 1 gets a nonce for the family in the cookie; step 2 signs it with the local key.
+async function renewSession(){
+  let keys; try { keys=await keyGet(); } catch { return false; }
+  if(!keys) return false;
+  const first=await fetch(WORKER_URL+'/auth/renew',{method:'POST',credentials:'include',headers:{'content-type':'application/json'},body:'{}'});
+  if(!first.ok) return false;
+  const n=await first.json(); if(!n.nonce||!n.family_id) return false;
+  const signature=await signText(keys.privateKey,'renew:'+n.family_id+':'+n.nonce);
+  const second=await fetch(WORKER_URL+'/auth/renew',{method:'POST',credentials:'include',headers:{'content-type':'application/json'},
+    body:JSON.stringify({nonce:n.nonce,signature})});
+  return second.ok;
 }
 async function beginHandoff(){
   try{
@@ -1071,24 +1077,23 @@ async function initHandoff(){
   const params=new URLSearchParams(location.search), code=params.get('mw_handoff_code');
   if(code){
     history.replaceState(null,'',location.pathname+location.hash);
-    try{await exchangeCode(code);}catch(e){showError('handoff',e.message);return false;}
-  } else if(!(await renewToken())) {
-    const tokenButton=document.createElement('button'); tokenButton.className='btn primary';
-    tokenButton.textContent='התחברות דרך Admin Center'; tokenButton.onclick=beginHandoff;
-    $('err').textContent='יש לחבר את הדשבורד דרך Admin Center כדי להמשיך.';
-    $('err').appendChild(document.createTextNode(' ')); $('err').appendChild(tokenButton);
-    $('err').classList.add('show'); return false;
+    try{ await exchangeCode(code); }catch(e){ showError('handoff',e.message); return false; }
+    return true;
   }
-  return true;
+  if(await renewSession()) return true;
+  const tokenButton=document.createElement('button'); tokenButton.className='btn primary';
+  tokenButton.textContent='התחברות דרך Admin Center'; tokenButton.onclick=beginHandoff;
+  $('err').textContent='יש לחבר את הדשבורד דרך Admin Center כדי להמשיך.';
+  $('err').appendChild(document.createTextNode(' ')); $('err').appendChild(tokenButton);
+  $('err').classList.add('show'); return false;
 }
-const authHeaders = () => handoffToken ? ({Authorization:'Bearer '+handoffToken}) : {};
+const authHeaders = () => ({});
 async function askToken(){ return initHandoff(); }
 
 async function logout(){
   const button=$('logoutBtn'); button.disabled=true;
-  handoffToken=null; handoffFamily=null;
-  try{sessionStorage.removeItem('mw_handoff_family');}catch{}
-  try{localStorage.removeItem('mw_handoff_family');}catch{}
+  try{ await fetch(WORKER_URL+'/auth/logout',{method:'POST',credentials:'include'}); }catch{}
+  try{ await keyDelete(); }catch{}
   profile=null; models=null; commentsInfo=null;
   fromStorage.profile=false; fromStorage.models=false;
   location.reload();

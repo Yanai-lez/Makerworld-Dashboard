@@ -3,6 +3,8 @@
 // Only fields documented on api.sh MakerWorld pages are returned.
 // No scheduled/daily calls: every upstream call happens on a user request and is cached.
 
+import { hasSessionSecret, hasServiceToken, makeCookieValue, setCookieHeader, clearCookieHeader, readSession, authorizeRequest, exchangeHandoff, renewNonce, renewFinish, revokeFamily, forgetLiveness } from './auth.js';
+
 const BASE = 'https://api.api.sh/makerworld/v1';
 const PROFILE_CACHE_SECONDS = 600;   // profile: 1 credit per call
 const MODELS_CACHE_SECONDS = 1800;   // model list: 1 credit per page of 20 models
@@ -26,7 +28,7 @@ function corsHeaders(origin, allowed) {
   return {
     'Access-Control-Allow-Origin': allow,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-Dashboard-Token, Authorization',
+    'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Allow-Credentials': 'true',
     'Vary': 'Origin',
   };
@@ -39,68 +41,11 @@ function json(body, status, cors) {
   });
 }
 
-// ---- Access control: only the dashboard owner can make the Worker spend api.sh credits ----
-// Everything that can call api.sh (refresh=1, a cold cache, the full refresh, the Google Sheets syncs) needs the
-// DASHBOARD_TOKEN secret in the X-Dashboard-Token header. Reading the data needs it as well: without the token the
-// Worker returns nothing at all (not even cached data), so the dashboard is private to its owner.
-// Fails closed: with no DASHBOARD_TOKEN secret configured, nobody can spend credits.
-const NEEDS_TOKEN = { ok: false, status: 401, error: 'token_required',
-  message: 'The dashboard token is required.' };
-
-function safeEqual(a, b) {
-  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-const hasSecret = env => typeof env.DASHBOARD_TOKEN === 'string' && env.DASHBOARD_TOKEN.length >= 16;
-const isAuthorized = (request, env) =>
-  hasSecret(env) && safeEqual(request.headers.get('X-Dashboard-Token') || '', env.DASHBOARD_TOKEN);
-
-// Test handoff: validate the short-lived bearer token against the Admin Worker.
-// Only an authenticated admin family may access this dashboard; device permissions
-// are deliberately denied until the group permission matrix is wired and tested.
-async function handoffAdmin(request, env) {
-  if (!env.TEST_MODE || !env.SVC_ADMIN) return false;
-  const auth = request.headers.get('Authorization') || '';
-  if (!auth.startsWith('Bearer ') || auth.length > 256) return false;
-  try {
-    const r = await env.SVC_ADMIN.fetch('https://admin.internal/api/session', {
-      method: 'GET', headers: { Authorization: auth }
-    });
-    if (!r.ok) return false;
-    const d = await r.json();
-    return d?.ok === true && d.kind === 'admin';
-  } catch { return false; }
-}
-
-// ---- Browser session (decision 43): the owner types DASHBOARD_TOKEN once on the login form.
-// The Worker checks it and sets an HttpOnly cookie. The cookie is HMAC-signed with the secret, so no
-// session table is needed, and rotating DASHBOARD_TOKEN invalidates every session at once.
-// The browser never stores or sends the token after login.
-const SESSION_COOKIE = 'mw_dash';
-const SESSION_SECONDS = 60 * 60 * 12;
-
-async function hmacB64(secret, msg) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(msg)));
-  let bin = ''; for (const b of sig) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-async function makeSession(env, now = Date.now()) {
-  const exp = String(now + SESSION_SECONDS * 1000);
-  return exp + '.' + await hmacB64(env.DASHBOARD_TOKEN, 'mw-dash-session:' + exp);
-}
-async function hasSession(request, env) {
-  if (!hasSecret(env)) return false;
-  const m = (request.headers.get('Cookie') || '').match(/(?:^|;\s*)mw_dash=([^;]+)/);
-  if (!m) return false;
-  const [exp, sig] = m[1].split('.');
-  if (!exp || !sig || Number(exp) < Date.now()) return false;
-  return safeEqual(sig, await hmacB64(env.DASHBOARD_TOKEN, 'mw-dash-session:' + exp));
-}
-const sessionCookie = (value, maxAge) =>
-  SESSION_COOKIE + '=' + value + '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=' + maxAge;
+// ---- Access control ----
+// Everything that can call api.sh (refresh, cold cache, full refresh, Google Sheets syncs) and every read of the
+// dashboard data needs a browser session created by the Admin Center Handoff (see auth.js).
+// Fails closed: no valid session means no data and no api.sh call.
+const NEEDS_TOKEN = { ok: false, status: 401, error: 'token_required', message: 'A dashboard session is required.' };
 
 // Routes that the Worker answers itself. Everything else GET is served from the static assets.
 const API_ROUTES = new Set(['/likes', '/profile', '/models', '/comments', '/sync', '/sync-comments']);
@@ -507,36 +452,54 @@ export default {
     const url = new URL(request.url);
     const route = url.pathname;
 
-    // Login / logout for the browser session. Only the owner's token (header or login form) gets a cookie.
-    if (route === '/auth/login') {
-      if (env.TEST_MODE) return json({ error: 'disabled_in_test' }, 403, cors);
+    // ---- Browser session: Admin Center Handoff (see auth.js) ----
+    if (route === '/auth/handoff') {
       if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
       if (!originOk(origin, url, env)) return json({ error: 'origin_not_allowed' }, 403, cors);
-      if (!hasSecret(env)) return json({ error: 'token_required', message: 'The dashboard token is not configured.' }, 401, cors);
+      if (!hasSessionSecret(env) || !hasServiceToken(env)) return json({ error: 'not_configured' }, 503, cors);
+      let body = null; try { body = await request.json(); } catch {}
+      const sess = await exchangeHandoff(env, body);
+      if (!sess) return json({ error: 'handoff_failed' }, 401, cors);
+      const value = await makeCookieValue(env, sess.fam, sess.iat, sess.abs);
+      return json({ ok: true }, 200, { ...cors, 'Set-Cookie': setCookieHeader(value, (sess.abs - Date.now()) / 1000) });
+    }
+    if (route === '/auth/renew') {
+      if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
+      if (!originOk(origin, url, env)) return json({ error: 'origin_not_allowed' }, 403, cors);
+      if (!hasSessionSecret(env) || !hasServiceToken(env)) return json({ error: 'not_configured' }, 503, cors);
+      const s = await readSession(request, env);
+      if (!s || Date.now() >= s.abs) return json({ error: 'session_required' }, 401, { ...cors, 'Set-Cookie': clearCookieHeader() });
       let body = {}; try { body = await request.json(); } catch {}
-      if (!safeEqual(typeof body.token === 'string' ? body.token : '', env.DASHBOARD_TOKEN))
-        return json({ error: 'invalid_token', message: 'The dashboard token is wrong.' }, 401, cors);
-      return json({ ok: true }, 200, { ...cors, 'Set-Cookie': sessionCookie(await makeSession(env), SESSION_SECONDS) });
+      if (typeof body.nonce !== 'string') {
+        // step 1: a fresh single-use nonce for this family (the family is read from the signed cookie, not from the body)
+        const nonce = await renewNonce(env, s.fam);
+        if (!nonce) return json({ error: 'session_required' }, 401, { ...cors, 'Set-Cookie': clearCookieHeader() });
+        return json({ ok: true, nonce, family_id: s.fam }, 200, cors);
+      }
+      // step 2: signed nonce. The family comes from the cookie. abs is copied, never extended.
+      if (typeof body.signature !== 'string') return json({ error: 'bad_request' }, 400, cors);
+      const ok = await renewFinish(env, s.fam, body.nonce, body.signature);
+      if (!ok) return json({ error: 'session_required' }, 401, { ...cors, 'Set-Cookie': clearCookieHeader() });
+      const value = await makeCookieValue(env, s.fam, s.iat, s.abs);
+      return json({ ok: true }, 200, { ...cors, 'Set-Cookie': setCookieHeader(value, (s.abs - Date.now()) / 1000) });
     }
     if (route === '/auth/logout') {
-      if (env.TEST_MODE) return json({ error: 'legacy_login_disabled' }, 403, cors);
       if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
       if (!originOk(origin, url, env)) return json({ error: 'origin_not_allowed' }, 403, cors);
-      return json({ ok: true }, 200, { ...cors, 'Set-Cookie': sessionCookie('', 0) });
+      const s = await readSession(request, env);
+      const serverRevoked = s ? await revokeFamily(env, s.fam) : false;
+      return json({ ok: true, server_revoked: serverRevoked }, 200, { ...cors, 'Set-Cookie': clearCookieHeader() });
     }
 
     // Static dashboard files (same origin as the API). The Worker answers only GETs for non-API paths.
     if (request.method === 'GET' && !API_ROUTES.has(route) && env.ASSETS) return env.ASSETS.fetch(request);
 
-    const authByHandoff = await handoffAdmin(request, env);
-    const authByHeader = !env.TEST_MODE && isAuthorized(request, env);
-    const authByCookie = !env.TEST_MODE && !authByHeader && await hasSession(request, env);
-    // Test Worker accepts only the Admin Center handoff. Legacy cookies/headers are disabled.
-    const writeOk = request.method === 'GET' || (!authByCookie || originOk(origin, url, env));
-    const authorized = (authByHandoff || authByHeader || authByCookie) && writeOk;
-    const denied = () => { const { ok, status, ...err } = NEEDS_TOKEN; return json(err, status, cors); };
+    const auth = await authorizeRequest(request, env);
+    const authorized = auth.ok && (request.method === 'GET' || originOk(origin, url, env));
+    const denied = () => { const { ok, status, ...err } = NEEDS_TOKEN; return json(err, status, { ...cors, 'Set-Cookie': clearCookieHeader() }); };
 
-    if (route === '/sync' || (env.TEST_MODE && route === '/sync-comments')) {
+    if (route === '/sync') {
+      if (env.TEST_MODE) return json({ error: 'disabled_in_test', message: 'Google Sheets writes are disabled in the test environment.' }, 403, cors);
       if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
       if (!authorized) return denied();
       if (!env.SHEETS_WEB_APP_URL || !env.SHEETS_SYNC_TOKEN)
@@ -547,6 +510,7 @@ export default {
     }
 
     if (route === '/sync-comments') {
+      if (env.TEST_MODE) return json({ error: 'disabled_in_test', message: 'Google Sheets writes are disabled in the test environment.' }, 403, cors);
       if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
       if (!authorized) return denied();
       if (!env.SHEETS_WEB_APP_URL || !env.SHEETS_SYNC_TOKEN)

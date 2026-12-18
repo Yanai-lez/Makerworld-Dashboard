@@ -48,11 +48,18 @@ globalThis.fetch = async (url, init) => {
     ...(stampMode ? { fetched_at: offset === 0 ? '2026-11-30T07:00:00Z' : '2026-11-30T09:00:00Z', cached: stampMode === 'warm' && offset === 0 } : {}) }), { status: 200 });
 };
 
-const TOK = 'D'.repeat(32);
-const env = { API_KEY: 'TEST_KEY', ALLOWED_ORIGINS: 'https://yanai-lez.github.io', DASHBOARD_TOKEN: TOK };
+import { makeCookieValue, ABSOLUTE_MS, forgetLiveness } from '../worker/src/auth.js';
+// Browser session = signed mw_dash cookie for family 'fam_test'. The Admin stub reports it live unless adminLive is false.
+const TOK = 'SESSION';
+let adminLive = true;
+const adminStub = { fetch: async () => new Response(JSON.stringify({ ok: true, live: adminLive }), { status: 200 }) };
+const env = { API_KEY: 'TEST_KEY', ALLOWED_ORIGINS: 'https://yanai-lez.github.io', SESSION_SECRET: 'S'.repeat(40), SERVICE_TOKEN: 'V'.repeat(40), SVC_ADMIN: adminStub };
+const COOKIE = 'mw_dash=' + await makeCookieValue(env, 'fam_test', Date.now(), Date.now() + ABSOLUTE_MS);
+const cookieFor = (token) => (token === TOK ? COOKIE : (token ? 'mw_dash=' + token : ''));
 const ctx = { waitUntil() {} };
 const get = async (path, token = TOK) => {
-  const res = await worker.fetch(new Request('https://w.test' + path, { headers: { Origin: 'https://yanai-lez.github.io', ...(token ? { 'X-Dashboard-Token': token } : {}) } }), env, ctx);
+  const c = cookieFor(token);
+  const res = await worker.fetch(new Request('https://w.test' + path, { headers: { Origin: 'https://yanai-lez.github.io', ...(c ? { Cookie: c } : {}) } }), env, ctx);
   return { status: res.status, body: await res.json() };
 };
 
@@ -132,7 +139,8 @@ stampMode = null;
 
 // ---- /sync (Google Sheets) ----
 const post = async (path, body, e = env, token = TOK) => {
-  const res = await worker.fetch(new Request('https://w.test' + path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body), headers: { Origin: 'https://yanai-lez.github.io', ...(token ? { 'X-Dashboard-Token': token } : {}) } }), e, ctx);
+  const c = cookieFor(token);
+  const res = await worker.fetch(new Request('https://w.test' + path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body), headers: { Origin: 'https://yanai-lez.github.io', ...(c ? { Cookie: c } : {}) } }), e, ctx);
   return { status: res.status, body: await res.json() };
 };
 const envS = { ...env, SHEETS_WEB_APP_URL: 'https://script.test/exec', SHEETS_SYNC_TOKEN: 'T'.repeat(30) };
@@ -252,13 +260,13 @@ check('even with data already cached, a request without the token gets NOTHING (
 a = await get('/models'); 
 check('with the token the cached data is served (free)', a.status === 200 && apiCalls === 0);
 
-reset(); const noSecret = { ...env, DASHBOARD_TOKEN: undefined };
-for (const t of ['', 'undefined']) {
-  a = await worker.fetch(new Request('https://w.test/profile', { headers: { 'X-Dashboard-Token': t } }), noSecret, ctx);
-  check(`DASHBOARD_TOKEN secret missing -> fails closed (header "${t}")`, a.status === 401 && apiCalls === 0);
-}
+reset(); const noSecret = { ...env, SESSION_SECRET: undefined };
+a = await worker.fetch(new Request('https://w.test/profile', { headers: { Cookie: COOKIE } }), noSecret, ctx);
+check('SESSION_SECRET missing -> fails closed even with a valid-looking cookie', a.status === 401 && apiCalls === 0);
+adminLive = false; forgetLiveness("fam_test"); reset(); a = await get('/profile'); check('Admin says family revoked -> 401 and no api.sh call', a.status === 401 && apiCalls === 0); adminLive = true;
+reset(); a = await worker.fetch(new Request('https://w.test/profile', { headers: { Cookie: 'mw_dash=garbage.value' } }), env, ctx); check('forged/garbage cookie -> 401', a.status === 401);
 const pre = await worker.fetch(new Request('https://w.test/models', { method: 'OPTIONS', headers: { Origin: 'https://yanai-lez.github.io' } }), env, ctx);
-check('CORS preflight allows the X-Dashboard-Token header', /X-Dashboard-Token/.test(pre.headers.get('Access-Control-Allow-Headers') || ''));
+check('CORS preflight no longer allows the old X-Dashboard-Token header', !/X-Dashboard-Token/.test(pre.headers.get('Access-Control-Allow-Headers') || ''));
 
 globalThis.fetch = realFetch;
 console.log(fails ? `\nworker: ${fails} FAILED` : '\nworker: ALL PASSED');
