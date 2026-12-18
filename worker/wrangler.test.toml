@@ -5,6 +5,7 @@ compatibility_date = "2024-09-01"
 [vars]
 MW_USER = "@user_3739418793"
 ALLOWED_ORIGINS = "https://yanai-lez.github.io,http://localhost:8080"
+TEST_MODE = "true"
 
 [assets]
 directory = "../"
