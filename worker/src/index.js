@@ -57,6 +57,23 @@ const hasSecret = env => typeof env.DASHBOARD_TOKEN === 'string' && env.DASHBOAR
 const isAuthorized = (request, env) =>
   hasSecret(env) && safeEqual(request.headers.get('X-Dashboard-Token') || '', env.DASHBOARD_TOKEN);
 
+// Test handoff: validate the short-lived bearer token against the Admin Worker.
+// Only an authenticated admin family may access this dashboard; device permissions
+// are deliberately denied until the group permission matrix is wired and tested.
+async function handoffAdmin(request, env) {
+  if (!env.TEST_MODE || !env.SVC_ADMIN) return false;
+  const auth = request.headers.get('Authorization') || '';
+  if (!auth.startsWith('Bearer ') || auth.length > 256) return false;
+  try {
+    const r = await env.SVC_ADMIN.fetch('https://admin.internal/api/session', {
+      method: 'GET', headers: { Authorization: auth }
+    });
+    if (!r.ok) return false;
+    const d = await r.json();
+    return d?.ok === true && d.kind === 'admin';
+  } catch { return false; }
+}
+
 // ---- Browser session (decision 43): the owner types DASHBOARD_TOKEN once on the login form.
 // The Worker checks it and sets an HttpOnly cookie. The cookie is HMAC-signed with the secret, so no
 // session table is needed, and rotating DASHBOARD_TOKEN invalidates every session at once.
@@ -492,6 +509,7 @@ export default {
 
     // Login / logout for the browser session. Only the owner's token (header or login form) gets a cookie.
     if (route === '/auth/login') {
+      if (env.TEST_MODE) return json({ error: 'disabled_in_test' }, 403, cors);
       if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
       if (!originOk(origin, url, env)) return json({ error: 'origin_not_allowed' }, 403, cors);
       if (!hasSecret(env)) return json({ error: 'token_required', message: 'The dashboard token is not configured.' }, 401, cors);
@@ -509,14 +527,15 @@ export default {
     // Static dashboard files (same origin as the API). The Worker answers only GETs for non-API paths.
     if (request.method === 'GET' && !API_ROUTES.has(route) && env.ASSETS) return env.ASSETS.fetch(request);
 
-    const authByHeader = isAuthorized(request, env);
-    const authByCookie = !authByHeader && await hasSession(request, env);
-    // Cookie-authenticated writes must come from our own origin (CSRF defence in depth on top of SameSite=Strict).
-    const writeOk = request.method === 'GET' || !authByCookie || originOk(origin, url, env);
-    const authorized = (authByHeader || authByCookie) && writeOk;
+    const authByHandoff = await handoffAdmin(request, env);
+    const authByHeader = !env.TEST_MODE && isAuthorized(request, env);
+    const authByCookie = !env.TEST_MODE && !authByHeader && await hasSession(request, env);
+    // Test Worker accepts only the Admin Center handoff. Legacy cookies/headers are disabled.
+    const writeOk = request.method === 'GET' || (!authByCookie || originOk(origin, url, env));
+    const authorized = (authByHandoff || authByHeader || authByCookie) && writeOk;
     const denied = () => { const { ok, status, ...err } = NEEDS_TOKEN; return json(err, status, cors); };
 
-    if (route === '/sync') {
+    if (route === '/sync' || (env.TEST_MODE && route === '/sync-comments')) {
       if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
       if (!authorized) return denied();
       if (!env.SHEETS_WEB_APP_URL || !env.SHEETS_SYNC_TOKEN)
