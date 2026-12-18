@@ -38,7 +38,7 @@ const cookie = sc.split(';')[0];
 // 5. cookie alone authorises reads (no header)
 // stub a profile upstream: no real fetch needed for the auth check, so expect not 401
 r = await call('/likes', { headers: { Cookie: cookie } });
-check('cookie alone passes auth (not 401)', r.status !== 401);
+check('cookie alone passes auth and reaches upstream handler', r.status === 502 && (await r.json()).error === 'upstream_error');
 
 // 6. tampered cookie rejected
 r = await call('/likes', { headers: { Cookie: cookie.slice(0, -2) + 'AA' } });
@@ -74,6 +74,14 @@ check('logout sets Max-Age=0', /Max-Age=0/.test(r.headers.get('Set-Cookie') || '
 // 10. login from a foreign origin refused
 r = await login(TOK, 'https://evil.test');
 check('login from foreign origin -> 403', r.status === 403);
+
+// Missing Origin must fail closed for login, cookie-authenticated writes, and logout.
+r = await call('/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: TOK }) });
+check('login without Origin -> 403', r.status === 403);
+r = await call('/sync', { method: 'POST', headers: { Cookie: cookie } });
+check('cookie-authenticated POST without Origin -> denied', r.status === 401 || r.status === 403);
+r = await call('/auth/logout', { method: 'POST' });
+check('logout without Origin -> 403', r.status === 403);
 
 // 11. header auth still works (existing tests use it)
 r = await call('/likes', { headers: { 'X-Dashboard-Token': TOK } });
