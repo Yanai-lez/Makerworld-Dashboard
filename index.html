@@ -993,48 +993,111 @@ async function loadComments(full){
   return r;
 }
 
-/* ---------- access token ---------- */
-// Only the owner can make the Worker spend api.sh credits. The token is typed once per browser and kept ONLY in
-// this browser's localStorage (never in the code or the repository). Without it, cached data is still shown.
-// The token is typed once, sent to the Worker, and never stored: the Worker answers with an HttpOnly cookie.
-const TOKEN_LS = 'mw_dashboard_token';            // old key from the previous version: removed below
-try { localStorage.removeItem(TOKEN_LS); } catch {}
-const authHeaders = () => ({});
-async function askToken(){
-  const v = prompt(bi('הזן את טוקן הדשבורד (לא יישמר בדפדפן):', 'Enter the dashboard token (not stored in this browser):'));
-  const tok = (v || '').trim();
-  if (!tok) return false;
-  try {
-    const res = await fetch(WORKER_URL + '/auth/login', { method: 'POST', credentials: 'include',
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: tok }) });
-    return res.ok;
-  } catch { return false; }
+/* ---------- Admin Center handoff ---------- */
+const ADMIN_URL = 'https://makerworld-admin-test.yanai-lez.workers.dev';
+const KEY_DB = 'mw_handoff_keys_v1', KEY_STORE = 'keys', KEY_ID = 'dashboard';
+let handoffToken = null, handoffFamily = null;
+
+function openKeyDb(){
+  return new Promise((resolve,reject)=>{
+    const req=indexedDB.open(KEY_DB,1);
+    req.onupgradeneeded=()=>req.result.createObjectStore(KEY_STORE);
+    req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error);
+  });
 }
+async function keyGet(){
+  const db=await openKeyDb();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(KEY_STORE,'readonly'), r=tx.objectStore(KEY_STORE).get(KEY_ID);
+    r.onsuccess=()=>resolve(r.result||null); r.onerror=()=>reject(r.error);
+  });
+}
+async function keyPut(value){
+  const db=await openKeyDb();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(KEY_STORE,'readwrite'); tx.objectStore(KEY_STORE).put(value,KEY_ID);
+    tx.oncomplete=resolve; tx.onerror=()=>reject(tx.error);
+  });
+}
+async function keyDelete(){
+  const db=await openKeyDb();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(KEY_STORE,'readwrite'); tx.objectStore(KEY_STORE).delete(KEY_ID);
+    tx.oncomplete=resolve; tx.onerror=()=>reject(tx.error);
+  });
+}
+const b64url = bytes => {
+  let bin=''; for(const b of new Uint8Array(bytes)) bin+=String.fromCharCode(b);
+  return btoa(bin).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
+};
+async function getOrCreateKeys(){
+  let saved=await keyGet();
+  if(saved?.privateKey && saved?.publicKey) return saved;
+  const pair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
+  const publicKey=await crypto.subtle.exportKey('jwk',pair.publicKey);
+  saved={privateKey:pair.privateKey,publicKey};
+  await keyPut(saved); return saved;
+}
+async function signText(privateKey,text){
+  return b64url(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},privateKey,new TextEncoder().encode(text)));
+}
+async function exchangeCode(code){
+  const keys=await keyGet(); if(!keys) throw new Error('מפתח החיבור המקומי לא נמצא.');
+  const signature=await signText(keys.privateKey,'handoff:'+code);
+  const r=await fetch(ADMIN_URL+'/api/handoff/token',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code,signature,public_key:keys.publicKey})});
+  const d=await r.json(); if(!r.ok||!d.token) throw new Error(d.error||'אישור החיבור נכשל.');
+  handoffToken=d.token; handoffFamily=d.family_id;
+  try{sessionStorage.setItem('mw_handoff_family',handoffFamily);}catch{}
+}
+async function renewToken(){
+  const keys=await keyGet(); if(!keys) return false;
+  let family=''; try{family=sessionStorage.getItem('mw_handoff_family')||localStorage.getItem('mw_handoff_family')||'';}catch{}
+  if(!family) return false;
+  const first=await fetch(ADMIN_URL+'/api/handoff/renew',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({family_id:family})});
+  const n=await first.json(); if(!first.ok||!n.nonce) return false;
+  const signature=await signText(keys.privateKey,'renew:'+family+':'+n.nonce);
+  const second=await fetch(ADMIN_URL+'/api/handoff/renew',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({family_id:family,nonce:n.nonce,signature})});
+  const d=await second.json(); if(!second.ok||!d.token) return false;
+  handoffToken=d.token; handoffFamily=d.family_id; return true;
+}
+async function beginHandoff(){
+  try{
+    const keys=await getOrCreateKeys();
+    const encoded=b64url(new TextEncoder().encode(JSON.stringify(keys.publicKey)));
+    location.href=ADMIN_URL+'/connect?key='+encodeURIComponent(encoded);
+  }catch(e){showError('handoff',e.message||'לא ניתן להתחיל חיבור.');}
+}
+async function initHandoff(){
+  const params=new URLSearchParams(location.search), code=params.get('mw_handoff_code');
+  if(code){
+    history.replaceState(null,'',location.pathname+location.hash);
+    try{await exchangeCode(code);}catch(e){showError('handoff',e.message);return false;}
+  } else if(!(await renewToken())) {
+    const tokenButton=document.createElement('button'); tokenButton.className='btn primary';
+    tokenButton.textContent='התחברות דרך Admin Center'; tokenButton.onclick=beginHandoff;
+    $('err').textContent='יש לחבר את הדשבורד דרך Admin Center כדי להמשיך.';
+    $('err').appendChild(document.createTextNode(' ')); $('err').appendChild(tokenButton);
+    $('err').classList.add('show'); return false;
+  }
+  return true;
+}
+const authHeaders = () => handoffToken ? ({Authorization:'Bearer '+handoffToken}) : {};
+async function askToken(){ return initHandoff(); }
 
 async function logout(){
-  const button = $('logoutBtn');
-  button.disabled = true;
-  try {
-    const res = await fetch(WORKER_URL + '/auth/logout', {
-      method: 'POST', credentials: 'include'
-    });
-    if (!res.ok) throw new Error('logout_failed');
-    profile = null; models = null; commentsInfo = null;
-    fromStorage.profile = false; fromStorage.models = false;
-    for (const key of ['mw_analytics_last', 'mw_analytics_comments']) {
-      try { localStorage.removeItem(key); } catch {}
-    }
-    location.reload();
-  } catch {
-    button.disabled = false;
-    alert(bi('ההתנתקות נכשלה. נסה שוב.', 'Logout failed. Please try again.'));
-  }
+  const button=$('logoutBtn'); button.disabled=true;
+  handoffToken=null; handoffFamily=null;
+  try{sessionStorage.removeItem('mw_handoff_family');}catch{}
+  try{localStorage.removeItem('mw_handoff_family');}catch{}
+  profile=null; models=null; commentsInfo=null;
+  fromStorage.profile=false; fromStorage.models=false;
+  location.reload();
 }
-$('logoutBtn').addEventListener('click', logout);
+$('logoutBtn').addEventListener('click',logout);
 
 /* ---------- loading ---------- */
 async function getJson(path, force){
-  const res = await fetch(WORKER_URL + path + (force ? (path.includes('?') ? '&' : '?') + 'refresh=1' : ''), { headers: authHeaders(), credentials: 'include' });
+  const res = await fetch(WORKER_URL + path + (force ? (path.includes('?') ? '&' : '?') + 'refresh=1' : ''), { headers: authHeaders() });
   const data = await res.json().catch(() => ({ error: 'bad_json' }));
   return { ok: res.ok && !data.error, data, status: res.status };
 }
@@ -1065,7 +1128,7 @@ async function load(force, full, retried){
         lsSet('mw_analytics_last', JSON.stringify({ profile, models }));
         // Google Sheets sync: the Worker builds the data itself; nothing is sent from the browser.
         try {
-          const sync = await fetch(WORKER_URL + '/sync', { method: 'POST', headers: authHeaders(), credentials: 'include' });
+          const sync = await fetch(WORKER_URL + '/sync', { method: 'POST', headers: authHeaders() });
           const result = await sync.json().catch(() => ({}));
           sheetsSyncStatus = result.ok
             ? (result.already_recorded ? bi('Google Sheets: הצילום הזה כבר נשמר.', 'Google Sheets: this snapshot was already recorded.') : bi('Google Sheets: הנתונים סונכרנו.', 'Google Sheets: data synced.'))
@@ -1079,7 +1142,7 @@ async function load(force, full, retried){
       if (full && c.ok && c.data.available && !c.data.cached) lastCredits += c.data.credits_used || 0;
       if (full && c.ok && c.data.available) {
         try {
-          const cs = await fetch(WORKER_URL + '/sync-comments', { method: 'POST', headers: authHeaders(), credentials: 'include' });
+          const cs = await fetch(WORKER_URL + '/sync-comments', { method: 'POST', headers: authHeaders() });
           const cr = await cs.json().catch(() => ({}));
           commentsStatus += ' · ' + (cr.ok
             ? bi('Google Sheets (API_Comments): עודכן.', 'Google Sheets (API_Comments): updated.')
@@ -1118,7 +1181,7 @@ try {
 setView(location.hash.slice(1));
 applyComments();
 renderAll();
-load(false);
+initHandoff().then(ok=>{if(ok) load(false);});
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
