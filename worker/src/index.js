@@ -383,8 +383,8 @@ async function syncToSheets(env, ctx, user) {
 }
 
 // ---- Comments count (comments + ratings by others, replies NOT counted) ----
-// api.sh /model/comments with kind=all and limit=1 returns `total` = top-level comments + ratings (verified on two models
-// against the full item list; replies are only inside items[].replies and are not part of `total`).
+// api.sh /model/comments with kind=all and limit=1 returns "total" = top-level comments + ratings (verified on two models
+// against the full item list; replies are only inside items[].replies and are not part of "total").
 // One credit per model. Used ONLY by the "full refresh". The result is cached for a long time, so the normal refresh never pays for it.
 const COMMENTS_CACHE_SECONDS = 7 * 24 * 3600;
 const COMMENTS_MIN_FORCE_INTERVAL_MS = 30 * 60 * 1000; // a full refresh is honoured at most once per 30 min
