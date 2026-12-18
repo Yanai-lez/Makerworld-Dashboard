@@ -23,7 +23,7 @@ const profile = { followers: 120, following: 17, likes_received: 1051, downloads
 let fails = 0; const results = [];
 const check = (name, cond) => { results.push([name, !!cond]); if (!cond) fails++; };
 
-const prompts = []; const seenHeaders = [];
+const prompts = []; const seenHeaders = []; let loggedIn = false;
 const commentCalls = []; const commentSyncs = []; let commentsReply = { available: false };
 let syncReply = { status: 200, body: { ok: true, snapshot_id: 'a|b' } }; const syncInits = [];
 async function boot({ storageThrows = false, profileFails = false, getItemThrows = false, modelsData = models, profileData = profile, seed = null, failAll = false, needToken = false, promptReply = null } = {}) {
@@ -39,7 +39,8 @@ async function boot({ storageThrows = false, profileFails = false, getItemThrows
       w.fetch = async (url, init) => {
         calls.push(url);
         seenHeaders.push([String(url), (init && init.headers) || {}]);
-        if (needToken && /\/(profile|models)/.test(String(url)) && !String(url).includes('comments') && (init?.headers || {})['X-Dashboard-Token'] !== 'GOOD')
+        if (String(url).endsWith('/auth/login')) { const tok = JSON.parse(init.body).token; if (tok === 'GOOD') { loggedIn = true; return { ok: true, status: 200, json: async () => ({ ok: true }) }; } return { ok: false, status: 401, json: async () => ({ error: 'invalid_token' }) }; }
+        if (needToken && /\/(profile|models)/.test(String(url)) && !String(url).includes('comments') && !loggedIn)
           return { ok: false, status: 401, json: async () => ({ error: 'token_required', message: 'needs token' }) };
         if (String(url).endsWith('/sync')) { syncInits.push(init); if (failAll) throw new Error('network down'); return { ok: syncReply.status === 200, status: syncReply.status, json: async () => syncReply.body }; }
         if (failAll) throw new Error('network down');
@@ -222,22 +223,13 @@ const kpiText = d => d.getElementById('kpis').textContent;
   check('meta shows api.sh sampling time and cache flag when provided', /נדגם ב-api\.sh/.test(meta2) && /api\.sh החזיר מטמון/.test(meta2));
 }
 
-// 16. a saved browser copy is flagged until fresh data arrives
+// 16. a saved browser copy is not shown before login (no stale data without the owner's session)
 {
   const saved = JSON.stringify({ profile, models });
-  const { d } = await boot({ seed: { mw_analytics_last: saved, mw_dashboard_token: 'GOOD' }, failAll: true });
-  check('stale saved copy is flagged when the Worker is unreachable', /עותק שמור בדפדפן/.test(d.getElementById('meta').textContent));
-  const { d: d2 } = await boot({ seed: { mw_analytics_last: saved, mw_dashboard_token: 'GOOD' } });
-  check('saved-copy flag disappears after fresh data loads', !/עותק שמור בדפדפן/.test(d2.getElementById('meta').textContent));
+  const { d, w } = await boot({ seed: { mw_analytics_last: saved, mw_dashboard_token: 'GOOD' }, failAll: true });
+  check('saved browser copy is not shown before login', !/עותק שמור בדפדפן/.test(d.getElementById('meta').textContent) && !d.querySelector('.mcard'));
+  check('an old stored token is removed from the browser', w.localStorage.getItem('mw_dashboard_token') === null);
 }
-
-// 16b. without the token a saved copy is NOT shown
-{
-  const saved = JSON.stringify({ profile, models });
-  const { d } = await boot({ seed: { mw_analytics_last: saved }, failAll: true });
-  check('no token -> the saved browser copy is not shown (page stays empty)', !/עותק שמור בדפדפן/.test(d.getElementById('meta').textContent) && !d.querySelector('.mcard'));
-}
-
 // 17. trends: one panel per series, null = gap, not 0 (structure only; NOT visually inspected)
 {
   const now = Date.now(), D = 86400000;
@@ -287,25 +279,17 @@ const kpiText = d => d.getElementById('kpis').textContent;
 }
 
 
-// 18c. access token: asked once, kept only in this browser, sent as a header, never shown
+// 18c. login: token typed once, exchanged for an HttpOnly cookie, never stored or shown
 {
-  prompts.length = 0; seenHeaders.length = 0;
+  prompts.length = 0; seenHeaders.length = 0; loggedIn = false;
   const a = await boot({ needToken: true, promptReply: 'GOOD' });
   await new Promise(r => setTimeout(r, 200));
-  check('no token + 401 token_required -> the page asks for the token once', prompts.length === 1);
-  check('the token is saved in this browser only', a.w.localStorage.getItem('mw_dashboard_token') === 'GOOD');
+  check('no session + 401 token_required -> the page asks for the token once', prompts.length === 1);
+  check('the token is not stored in this browser', a.w.localStorage.getItem('mw_dashboard_token') === null);
   check('after entering it, data loads (profile card shows)', /1,051|1051/.test(a.d.getElementById('kpis').textContent));
-  check('the token is sent as the X-Dashboard-Token header on Worker calls', seenHeaders.some(([u, h]) => u.includes('/profile') && h['X-Dashboard-Token'] === 'GOOD'));
+  check('Worker calls send credentials (cookie) and no token header', seenHeaders.some(([u, h]) => u.includes('/profile')) && seenHeaders.every(([u, h]) => !h['X-Dashboard-Token']));
   check('the token never appears in the page text', !/GOOD/.test(a.d.body.textContent));
-  prompts.length = 0;
-  const b = await boot({ needToken: true, promptReply: 'GOOD', seed: { mw_dashboard_token: 'GOOD' } });
-  await new Promise(r => setTimeout(r, 200));
-  check('a stored valid token is used silently (no prompt)', prompts.length === 0);
-  prompts.length = 0;
-  const c = await boot({ needToken: true, promptReply: 'GOOD', seed: { mw_dashboard_token: 'WRONG' } });
-  await new Promise(r => setTimeout(r, 200));
-  check('a refused stored token is forgotten and the page asks again', prompts.length === 1 && c.w.localStorage.getItem('mw_dashboard_token') === 'GOOD');
-  prompts.length = 0;
+  loggedIn = false; prompts.length = 0;
   const d2 = await boot({ needToken: true, promptReply: '' });
   await new Promise(r => setTimeout(r, 200));
   check('cancelling the prompt stores nothing and shows an error, no loop', prompts.length === 1 && d2.w.localStorage.getItem('mw_dashboard_token') === null && d2.d.getElementById('err').classList.contains('show'));

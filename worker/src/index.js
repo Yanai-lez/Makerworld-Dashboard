@@ -27,6 +27,7 @@ function corsHeaders(origin, allowed) {
     'Access-Control-Allow-Origin': allow,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, X-Dashboard-Token',
+    'Access-Control-Allow-Credentials': 'true',
     'Vary': 'Origin',
   };
 }
@@ -52,9 +53,42 @@ function safeEqual(a, b) {
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
 }
+const hasSecret = env => typeof env.DASHBOARD_TOKEN === 'string' && env.DASHBOARD_TOKEN.length >= 16;
 const isAuthorized = (request, env) =>
-  typeof env.DASHBOARD_TOKEN === 'string' && env.DASHBOARD_TOKEN.length >= 16 &&
-  safeEqual(request.headers.get('X-Dashboard-Token') || '', env.DASHBOARD_TOKEN);
+  hasSecret(env) && safeEqual(request.headers.get('X-Dashboard-Token') || '', env.DASHBOARD_TOKEN);
+
+// ---- Browser session (decision 43): the owner types DASHBOARD_TOKEN once on the login form.
+// The Worker checks it and sets an HttpOnly cookie. The cookie is HMAC-signed with the secret, so no
+// session table is needed, and rotating DASHBOARD_TOKEN invalidates every session at once.
+// The browser never stores or sends the token after login.
+const SESSION_COOKIE = 'mw_dash';
+const SESSION_SECONDS = 60 * 60 * 12;
+
+async function hmacB64(secret, msg) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(msg)));
+  let bin = ''; for (const b of sig) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function makeSession(env, now = Date.now()) {
+  const exp = String(now + SESSION_SECONDS * 1000);
+  return exp + '.' + await hmacB64(env.DASHBOARD_TOKEN, 'mw-dash-session:' + exp);
+}
+async function hasSession(request, env) {
+  if (!hasSecret(env)) return false;
+  const m = (request.headers.get('Cookie') || '').match(/(?:^|;\s*)mw_dash=([^;]+)/);
+  if (!m) return false;
+  const [exp, sig] = m[1].split('.');
+  if (!exp || !sig || Number(exp) < Date.now()) return false;
+  return safeEqual(sig, await hmacB64(env.DASHBOARD_TOKEN, 'mw-dash-session:' + exp));
+}
+const sessionCookie = (value, maxAge) =>
+  `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
+
+// Routes that the Worker answers itself. Everything else GET is served from the static assets.
+const API_ROUTES = new Set(['/likes', '/profile', '/models', '/comments', '/sync', '/sync-comments']);
+const ALLOWED_ORIGIN_LIST = env => (env.ALLOWED_ORIGINS || 'https://yanai-lez.github.io').split(',').map(s => s.trim());
+const originOk = (origin, url, env) => origin === '' || origin === url.origin || ALLOWED_ORIGIN_LIST(env).includes(origin);
 
 // Decide whether a cached result may be served. A forced refresh only
 // bypasses the cache when the cached copy is older than MIN_FORCE_INTERVAL_MS.
@@ -455,7 +489,31 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { headers: cors });
     const url = new URL(request.url);
     const route = url.pathname;
-    const authorized = isAuthorized(request, env);
+
+    // Login / logout for the browser session. Only the owner's token (header or login form) gets a cookie.
+    if (route === '/auth/login') {
+      if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
+      if (!originOk(origin, url, env)) return json({ error: 'origin_not_allowed' }, 403, cors);
+      if (!hasSecret(env)) return json({ error: 'token_required', message: 'The dashboard token is not configured.' }, 401, cors);
+      let body = {}; try { body = await request.json(); } catch {}
+      if (!safeEqual(typeof body.token === 'string' ? body.token : '', env.DASHBOARD_TOKEN))
+        return json({ error: 'invalid_token', message: 'The dashboard token is wrong.' }, 401, cors);
+      return json({ ok: true }, 200, { ...cors, 'Set-Cookie': sessionCookie(await makeSession(env), SESSION_SECONDS) });
+    }
+    if (route === '/auth/logout') {
+      if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
+      if (!originOk(origin, url, env)) return json({ error: 'origin_not_allowed' }, 403, cors);
+      return json({ ok: true }, 200, { ...cors, 'Set-Cookie': sessionCookie('', 0) });
+    }
+
+    // Static dashboard files (same origin as the API). The Worker answers only GETs for non-API paths.
+    if (request.method === 'GET' && !API_ROUTES.has(route) && env.ASSETS) return env.ASSETS.fetch(request);
+
+    const authByHeader = isAuthorized(request, env);
+    const authByCookie = !authByHeader && await hasSession(request, env);
+    // Cookie-authenticated writes must come from our own origin (CSRF defence in depth on top of SameSite=Strict).
+    const writeOk = request.method === 'GET' || !authByCookie || originOk(origin, url, env);
+    const authorized = (authByHeader || authByCookie) && writeOk;
     const denied = () => { const { ok, status, ...err } = NEEDS_TOKEN; return json(err, status, cors); };
 
     if (route === '/sync') {

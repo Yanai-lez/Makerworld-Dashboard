@@ -1,0 +1,12 @@
+worker
+tests
+scripts
+docs
+analytics
+google-sheets
+likes
+.github
+.git
+node_modules
+package.json
+package-lock.json

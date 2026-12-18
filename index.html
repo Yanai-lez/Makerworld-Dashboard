@@ -271,7 +271,8 @@ svg.chart{width:100%;height:auto;display:block}
 
 <script>
 // Worker URL (same Worker as likes/). Keys stay on the Worker; this page holds none.
-const WORKER_URL = 'https://makerworld-likes.yanai-lez.workers.dev';
+// Served by the Worker itself (same origin as the API). The old GitHub Pages address is only for the transition.
+const WORKER_URL = location.hostname.endsWith('.workers.dev') ? location.origin : 'https://makerworld-likes.yanai-lez.workers.dev';
 const SNAP_KEY = 'mw_analytics_snapshots_v2';
 const MAX_SNAPS = 400;
 const VIEWS = ['overview', 'models', 'analytics', 'trends', 'insights', 'manual'];
@@ -962,7 +963,7 @@ function renderAll(){
 const COMMENTS_LS = 'mw_analytics_comments';
 let commentsInfo = null;      // last full-refresh result (Worker cache or this browser)
 let commentsStatus = '';
-try { if (lsGet('mw_dashboard_token')) commentsInfo = JSON.parse(lsGet(COMMENTS_LS) || 'null'); } catch {}
+// Saved comment info is not restored before login (see the token rules above).
 
 // Overlay only the in-memory list. The API value is kept in comments_api and is never saved over the stored snapshots.
 function applyComments(){
@@ -994,20 +995,24 @@ async function loadComments(full){
 /* ---------- access token ---------- */
 // Only the owner can make the Worker spend api.sh credits. The token is typed once per browser and kept ONLY in
 // this browser's localStorage (never in the code or the repository). Without it, cached data is still shown.
-const TOKEN_LS = 'mw_dashboard_token';
-const getToken = () => lsGet(TOKEN_LS) || '';
-const authHeaders = () => (getToken() ? { 'X-Dashboard-Token': getToken() } : {});
-function askToken(){
-  const v = prompt(bi('הזן את טוקן הדשבורד (נשמר רק בדפדפן הזה):', 'Enter the dashboard token (kept only in this browser):'));
+// The token is typed once, sent to the Worker, and never stored: the Worker answers with an HttpOnly cookie.
+const TOKEN_LS = 'mw_dashboard_token';            // old key from the previous version: removed below
+try { localStorage.removeItem(TOKEN_LS); } catch {}
+const authHeaders = () => ({});
+async function askToken(){
+  const v = prompt(bi('הזן את טוקן הדשבורד (לא יישמר בדפדפן):', 'Enter the dashboard token (not stored in this browser):'));
   const tok = (v || '').trim();
   if (!tok) return false;
-  lsSet(TOKEN_LS, tok);
-  return true;
+  try {
+    const res = await fetch(WORKER_URL + '/auth/login', { method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: tok }) });
+    return res.ok;
+  } catch { return false; }
 }
 
 /* ---------- loading ---------- */
 async function getJson(path, force){
-  const res = await fetch(WORKER_URL + path + (force ? (path.includes('?') ? '&' : '?') + 'refresh=1' : ''), { headers: authHeaders() });
+  const res = await fetch(WORKER_URL + path + (force ? (path.includes('?') ? '&' : '?') + 'refresh=1' : ''), { headers: authHeaders(), credentials: 'include' });
   const data = await res.json().catch(() => ({ error: 'bad_json' }));
   return { ok: res.ok && !data.error, data, status: res.status };
 }
@@ -1025,8 +1030,7 @@ async function load(force, full, retried){
     try {
       const [p, m] = await Promise.all([getJson('/profile', force), getJson('/models', force)]);
       if ((!p.ok && p.data.error === 'token_required') || (!m.ok && m.data.error === 'token_required')) {
-        if (getToken()) { try { localStorage.removeItem(TOKEN_LS); } catch {} }   // a stored token that is refused is wrong: forget it
-        if (!retried && askToken()) return load(force, full, true);
+        if (!retried && await askToken()) return load(force, full, true);
       }
       if (!p.ok) showError(p.data.error, p.data.message);
       else { profile = p.data; fromStorage.profile = false; }
@@ -1039,7 +1043,7 @@ async function load(force, full, retried){
         lsSet('mw_analytics_last', JSON.stringify({ profile, models }));
         // Google Sheets sync: the Worker builds the data itself; nothing is sent from the browser.
         try {
-          const sync = await fetch(WORKER_URL + '/sync', { method: 'POST', headers: authHeaders() });
+          const sync = await fetch(WORKER_URL + '/sync', { method: 'POST', headers: authHeaders(), credentials: 'include' });
           const result = await sync.json().catch(() => ({}));
           sheetsSyncStatus = result.ok
             ? (result.already_recorded ? bi('Google Sheets: הצילום הזה כבר נשמר.', 'Google Sheets: this snapshot was already recorded.') : bi('Google Sheets: הנתונים סונכרנו.', 'Google Sheets: data synced.'))
@@ -1053,7 +1057,7 @@ async function load(force, full, retried){
       if (full && c.ok && c.data.available && !c.data.cached) lastCredits += c.data.credits_used || 0;
       if (full && c.ok && c.data.available) {
         try {
-          const cs = await fetch(WORKER_URL + '/sync-comments', { method: 'POST', headers: authHeaders() });
+          const cs = await fetch(WORKER_URL + '/sync-comments', { method: 'POST', headers: authHeaders(), credentials: 'include' });
           const cr = await cs.json().catch(() => ({}));
           commentsStatus += ' · ' + (cr.ok
             ? bi('Google Sheets (API_Comments): עודכן.', 'Google Sheets (API_Comments): updated.')
@@ -1085,8 +1089,8 @@ $('langBtn').onclick = () => {
 window.addEventListener('hashchange', () => setView(location.hash.slice(1)));
 
 try {
-  // Without the token nothing saved in this browser is shown either: the dashboard stays empty until the token is entered.
-  const last = lsGet('mw_dashboard_token') ? JSON.parse(lsGet('mw_analytics_last') || 'null') : null;
+  // The last-loaded copy is not shown before the owner has logged in again in this browser.
+  const last = null;
   if (last) { profile = last.profile; models = last.models; fromStorage.profile = !!profile; fromStorage.models = !!models; }
 } catch {}
 setView(location.hash.slice(1));
