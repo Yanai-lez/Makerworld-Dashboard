@@ -26,7 +26,7 @@ function corsHeaders(origin, allowed) {
   return {
     'Access-Control-Allow-Origin': allow,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-Dashboard-Token',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Dashboard-Token, Authorization',
     'Access-Control-Allow-Credentials': 'true',
     'Vary': 'Origin',
   };
@@ -519,6 +519,7 @@ export default {
       return json({ ok: true }, 200, { ...cors, 'Set-Cookie': sessionCookie(await makeSession(env), SESSION_SECONDS) });
     }
     if (route === '/auth/logout') {
+      if (env.TEST_MODE) return json({ error: 'legacy_login_disabled' }, 403, cors);
       if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
       if (!originOk(origin, url, env)) return json({ error: 'origin_not_allowed' }, 403, cors);
       return json({ ok: true }, 200, { ...cors, 'Set-Cookie': sessionCookie('', 0) });
