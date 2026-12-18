@@ -7,7 +7,7 @@ MW_USER = "@user_3739418793"
 ALLOWED_ORIGINS = "https://yanai-lez.github.io,http://localhost:8080"
 
 [assets]
-directory = "../../"
+directory = "../"
 binding = "ASSETS"
 run_worker_first = ["/likes", "/profile", "/models", "/comments", "/sync", "/sync-comments", "/auth/*"]
 
