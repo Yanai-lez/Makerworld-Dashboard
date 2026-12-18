@@ -26,10 +26,12 @@ jobs:
         env:
           CLOUDFLARE_TEST_API_TOKEN: ${{ secrets.CLOUDFLARE_TEST_API_TOKEN }}
           TEST_DASHBOARD_TOKEN: ${{ secrets.TEST_DASHBOARD_TOKEN }}
+          TEST_API_KEY: ${{ secrets.TEST_API_KEY }}
         run: |
           missing=0
           [ -n "$CLOUDFLARE_TEST_API_TOKEN" ] || { echo "::error::Missing secret CLOUDFLARE_TEST_API_TOKEN"; missing=1; }
           [ -n "$TEST_DASHBOARD_TOKEN" ] || { echo "::error::Missing secret TEST_DASHBOARD_TOKEN"; missing=1; }
+          [ -n "$TEST_API_KEY" ] || { echo "::error::Missing secret TEST_API_KEY"; missing=1; }
           [ ${#TEST_DASHBOARD_TOKEN} -ge 16 ] || { echo "::error::TEST_DASHBOARD_TOKEN must be at least 16 characters"; missing=1; }
           exit "$missing"
 
@@ -80,6 +82,15 @@ jobs:
         working-directory: worker
         run: |
           printf '%s' "$TEST_DASHBOARD_TOKEN" | npx --yes wrangler@3.90.0 secret put DASHBOARD_TOKEN --name makerworld-likes-test
+
+      - name: Set upstream API key on the test Worker only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TEST_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 0ba8db3116a5929669ea4b5f4fcbf66f
+          TEST_API_KEY: ${{ secrets.TEST_API_KEY }}
+        working-directory: worker
+        run: |
+          printf '%s' "$TEST_API_KEY" | npx --yes wrangler@3.90.0 secret put API_KEY --name makerworld-likes-test
 
       - name: Print the test URL
         run: |
