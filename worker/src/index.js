@@ -83,7 +83,7 @@ async function hasSession(request, env) {
   return safeEqual(sig, await hmacB64(env.DASHBOARD_TOKEN, 'mw-dash-session:' + exp));
 }
 const sessionCookie = (value, maxAge) =>
-  `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
+  SESSION_COOKIE + '=' + value + '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=' + maxAge;
 
 // Routes that the Worker answers itself. Everything else GET is served from the static assets.
 const API_ROUTES = new Set(['/likes', '/profile', '/models', '/comments', '/sync', '/sync-comments']);
