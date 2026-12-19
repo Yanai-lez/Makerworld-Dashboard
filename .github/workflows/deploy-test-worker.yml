@@ -38,9 +38,16 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TEST_API_TOKEN }}
         run: |
           [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::Missing secret CLOUDFLARE_TEST_API_TOKEN"; exit 1; }
-          names=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$TEST_WORKER_NAME/secrets" \
-            | grep -o '"name":"[A-Z_]*"' || true)
+          body=$(mktemp)
+          code=$(curl -s -o "$body" -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/scripts/$TEST_WORKER_NAME/secrets")
+          echo "Cloudflare secrets list HTTP status: $code (names only, no values)"
+          if [ "$code" != "200" ]; then
+            echo "::error::Cloudflare returned HTTP $code for the secrets list; check the token permissions"
+            grep -o '"code":[0-9]*,"message":"[^"]*"' "$body" | head -3 || true
+            exit 1
+          fi
+          names=$(grep -o '"name":"[A-Z_]*"' "$body" || true)
           missing=0
           for s in SESSION_SECRET SERVICE_TOKEN API_KEY; do
             printf '%s' "$names" | grep -q "\"$s\"" || { echo "::error::Test Worker is missing Secret $s (set it once in Cloudflare; this workflow does not create or overwrite it)"; missing=1; }
