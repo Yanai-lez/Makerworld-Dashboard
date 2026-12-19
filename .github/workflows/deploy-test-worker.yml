@@ -47,7 +47,7 @@ jobs:
             grep -o '"code":[0-9]*,"message":"[^"]*"' "$body" | head -3 || true
             exit 1
           fi
-          names=$(grep -o '"name":"[A-Z_]*"' "$body" || true)
+          names=$(grep -oE '"name" *: *"[A-Z_]+"' "$body" | sed -E 's/ //g' || true)
           missing=0
           for s in SESSION_SECRET SERVICE_TOKEN API_KEY; do
             printf '%s' "$names" | grep -q "\"$s\"" || { echo "::error::Test Worker is missing Secret $s (set it once in Cloudflare; this workflow does not create or overwrite it)"; missing=1; }
