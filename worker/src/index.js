@@ -496,7 +496,15 @@ export default {
 
     const auth = await authorizeRequest(request, env);
     const authorized = auth.ok && (request.method === 'GET' || originOk(origin, url, env));
-    const denied = () => { const { ok, status, ...err } = NEEDS_TOKEN; return json(err, status, { ...cors, 'Set-Cookie': clearCookieHeader() }); };
+    // Do not clear the cookie here: after the 15-minute sliding window the browser must still send it to /auth/renew.
+    // The signed exp/abs in the cookie are enforced by authorizeRequest, so an expired session stays denied.
+    const denied = async () => {
+      const { ok, status, ...err } = NEEDS_TOKEN;
+      const s = await readSession(request, env);
+      // Clear the cookie only when the session is truly over (absolute limit or unreadable).
+      const over = !s || Date.now() >= s.abs;
+      return json(err, status, over ? { ...cors, 'Set-Cookie': clearCookieHeader() } : cors);
+    };
 
     if (route === '/sync') {
       if (env.TEST_MODE) return json({ error: 'disabled_in_test', message: 'Google Sheets writes are disabled in the test environment.' }, 403, cors);
