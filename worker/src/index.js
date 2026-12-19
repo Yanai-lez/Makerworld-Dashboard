@@ -521,8 +521,11 @@ export default {
     }
 
     if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, cors);
-    if (route !== '/likes' && route !== '/profile' && route !== '/models' && route !== '/comments')
+    if (route !== '/likes' && route !== '/profile' && route !== '/models' && route !== '/comments') {
+      // Non-API paths (the page itself, its assets) are served from static assets.
+      if (env.ASSETS) return env.ASSETS.fetch(request);
       return json({ error: 'not_found' }, 404, cors);
+    }
 
     const user = env.MW_USER || '@user_3739418793';
     if (!authorized) return denied();   // reads need the token too: nothing is returned to anyone else
