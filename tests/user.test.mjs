@@ -1,6 +1,6 @@
 // Regular user area and mode enforcement. The Admin is a stub (SVC_ADMIN) that returns role and mode per family.
 import worker from '../worker/src/index.js';
-import { makeCookieValue, forgetLiveness, ABSOLUTE_MS } from '../worker/src/auth.js';
+import { makeCookieValue, forgetLiveness, ABSOLUTE_MS, familyStatus, USER_LIVENESS_MS, LIVENESS_MS } from '../worker/src/auth.js';
 
 globalThis.caches = { default: { match: async () => undefined, put: async () => {} } };
 globalThis.fetch = async () => new Response('{}', { status: 500 });
@@ -76,5 +76,19 @@ check('blocked session is not cleared (no Set-Cookie clear)', !/Max-Age=0/i.test
 const ow = await call('/likes', { headers: { cookie: await withFam(FAM.owner, 'owner', 'maintenance') } });
 check('owner keeps access during maintenance', ow.status !== 503);
 
+// cache: regular users refresh after 30 s, owner after 5 min
+{ forgetLiveness('fam_cache_u'); state.fam['fam_cache_u'] = { role: 'user', mode: 'normal', revoked: false };
+  const t0 = 1_000_000_000_000;
+  await familyStatus(env, 'fam_cache_u', t0);
+  state.fam['fam_cache_u'].mode = 'maintenance';
+  const within = await familyStatus(env, 'fam_cache_u', t0 + USER_LIVENESS_MS - 1000);
+  const after = await familyStatus(env, 'fam_cache_u', t0 + USER_LIVENESS_MS + 1000);
+  check('user status cached for 30 s', within.mode === 'normal');
+  check('user status refreshed after 30 s', after.mode === 'maintenance');
+  forgetLiveness('fam_cache_o'); state.fam['fam_cache_o'] = { role: 'owner', mode: 'normal', revoked: false };
+  await familyStatus(env, 'fam_cache_o', t0);
+  const ownerLater = await familyStatus(env, 'fam_cache_o', t0 + USER_LIVENESS_MS + 1000);
+  check('owner status still cached (5 min)', LIVENESS_MS > USER_LIVENESS_MS && ownerLater.role === 'owner');
+}
 console.log(fails ? `user tests: ${fails} FAILED` : 'user tests: all passed');
 process.exit(fails ? 1 : 0);

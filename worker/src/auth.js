@@ -17,6 +17,8 @@
 export const SLIDING_MS = 15 * 60 * 1000;
 export const ABSOLUTE_MS = 12 * 60 * 60 * 1000;
 export const LIVENESS_MS = 5 * 60 * 1000;
+// Regular users: 30 s, so maintenance/emergency and revocation take effect quickly. One Admin call per user per 30 s per isolate.
+export const USER_LIVENESS_MS = 30 * 1000;
 const NAME = 'mw_dash';
 
 const b64u = buf => {
@@ -75,7 +77,7 @@ export const forgetLiveness = fam => liveCache.delete(fam);
 // Status per family from the Admin: live, role (owner | user) and the app mode. Fail closed.
 export async function familyStatus(env, fam, now = Date.now()) {
   const c = liveCache.get(fam);
-  if (c && now - c.at < LIVENESS_MS) return c.st;
+  if (c && now - c.at < (c.st.role === 'user' ? USER_LIVENESS_MS : LIVENESS_MS)) return c.st;
   const closed = { live: false, role: null, mode: 'normal', mode_message: null };
   let st = closed;
   try {
