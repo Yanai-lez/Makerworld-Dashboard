@@ -1,5 +1,6 @@
 // Server-side permission matrix (approved 20.12, 16:37). The Admin is a stub that answers each family with its group's permissions.
 // A 403 means the Worker refused; any other status means the permission check passed (the data itself may fail upstream in tests).
+import fs from 'node:fs';
 import worker from '../worker/src/index.js';
 import { makeCookieValue, forgetLiveness, ABSOLUTE_MS } from '../worker/src/auth.js';
 
@@ -56,5 +57,8 @@ for (const [group, perms] of Object.entries(GROUPS)) {
 const ro = await call('/likes?refresh=1', { headers: { cookie: oc } });
 check('owner refresh not refused', ro.status !== 403);
 // permissions are read per request: removing the sheets permission on the next status takes effect (cache TTL aside)
+// page wiring: a regular user device purges owner data at startup (local cleanup)
+const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+check('regular-user startup purges owner data', /await purgeOwnerData\(\); \/\/ a regular user/.test(html));
 console.log(`dashboard permission tests: ${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

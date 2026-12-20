@@ -1163,6 +1163,7 @@ async function startUserArea(){
   if(r.status===503){ showModeBlock(r.data); return 'blocked'; }
   if(r.status===200 && r.data && r.data.device && typeof r.data.device.id==='string'){ /* regular user */ }
   else return 'owner'; // anything else: the normal dashboard, as before
+  await purgeOwnerData(); // a regular user never keeps owner data left in this browser
   const d=r.data;
   document.body.classList.add('user-mode');
   document.querySelectorAll('.view').forEach(v=>{ if(v.id!=='userArea') v.style.display='none'; });
