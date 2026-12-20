@@ -60,5 +60,6 @@ check('owner refresh not refused', ro.status !== 403);
 // page wiring: a regular user device purges owner data at startup (local cleanup)
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 check('regular-user startup purges owner data', /await purgeOwnerData\(\); \/\/ a regular user/.test(html));
+check('member branch: normal dashboard for data groups, refresh hidden', /if\(member\)\{ \$\('refreshBtn'\)\.style\.display='none'; \}/.test(html) && /u==='member'/.test(html));
 console.log(`dashboard permission tests: ${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

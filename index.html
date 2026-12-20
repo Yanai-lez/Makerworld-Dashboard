@@ -1165,8 +1165,11 @@ async function startUserArea(){
   else return 'owner'; // anything else: the normal dashboard, as before
   await purgeOwnerData(); // a regular user never keeps owner data left in this browser
   const d=r.data;
-  document.body.classList.add('user-mode');
-  document.querySelectorAll('.view').forEach(v=>{ if(v.id!=='userArea') v.style.display='none'; });
+  // A group with data permissions (Advanced / Full Access) gets the normal dashboard. The server checks every data route;
+  // refresh stays owner only, so the refresh button is hidden for members.
+  const member=Array.isArray(d.permissions)&&d.permissions.some(p=>p==='account_data'||p==='manual_models_view');
+  if(member){ $('refreshBtn').style.display='none'; }
+  else{ document.body.classList.add('user-mode'); document.querySelectorAll('.view').forEach(v=>{ if(v.id!=='userArea') v.style.display='none'; }); }
   $('userArea').style.display='';
   $('uDevice').textContent='מכשיר: '+(d.device.name||'')+' · מצב: '+(d.device.status==='approved'?'מאושר':d.device.status);
   $('uName').value=d.device.name||'';
@@ -1176,7 +1179,7 @@ async function startUserArea(){
   importantQueue=all.filter(m=>m.important); showNextImportant();
   $('uRename').onclick=async()=>{ const n=$('uName').value.trim(); if(!n) return; const x=await userCall('/me/rename','POST',{name:n}); $('uDevice').textContent=x.status===200?'השם נשמר.':'שגיאה בשמירת השם.'; };
   $('uDisconnect').onclick=async()=>{ if(!confirm('לנתק את המכשיר? תצטרך לבקש חיבור מחדש.')) return; const x=await userCall('/me/disconnect','POST',{}); if(x.status===200) location.reload(); };
-  return 'user';
+  return member?'member':'user';
 }
 
 /* ---------- loading ---------- */
@@ -1267,7 +1270,7 @@ try {
 setView(location.hash.slice(1));
 applyComments();
 renderAll();
-initHandoff().then(async ok=>{ if(!ok) return; const u=await startUserArea(); if(u==='owner') load(false); });
+initHandoff().then(async ok=>{ if(!ok) return; const u=await startUserArea(); if(u==='owner'||u==='member') load(false); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
