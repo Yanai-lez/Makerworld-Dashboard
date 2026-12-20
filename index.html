@@ -319,7 +319,7 @@ const T = {
     ],
     errs:{ config:'חסר מפתח API בשרת.', auth:'השירות דחה את המפתח.', rate_limited:'הגעת למגבלת הקריאות. נסה מאוחר יותר.',
       field_missing:'שדה נדרש לא נמצא בתשובה.', bad_json:'התשובה מהשירות אינה תקינה.', incomplete:'לא הצלחתי לטעון את כל המודלים, לכן לא מוצגת רשימה חלקית. נסה שוב.',
-      upstream_unreachable:'לא הצלחתי להגיע לשירות.', upstream_error:'השירות החזיר שגיאה.', default:'משהו השתבש. נסה שוב.' },
+      upstream_unreachable:'לא הצלחתי להגיע לשירות.', offline:'אין חיבור לאינטרנט. מוצגים הנתונים האחרונים שנשמרו, והם לא עודכנו.', upstream_error:'השירות החזיר שגיאה.', default:'משהו השתבש. נסה שוב.' },
     ins:{
       dpl:(r)=>`${r} הורדות לכל לייק (מחושב מהפרופיל).`,
       bpd:(r)=>`${r} Boosts לכל 100 הורדות (מחושב מהפרופיל).`,
@@ -385,7 +385,7 @@ const T = {
     ],
     errs:{ config:'Server is missing the API key.', auth:'The service rejected the key.', rate_limited:'Rate limit reached. Try again later.',
       field_missing:'A required field was not in the response.', bad_json:'The service returned invalid data.', incomplete:'Could not load every model, so no partial list is shown. Try again.',
-      upstream_unreachable:'Could not reach the service.', upstream_error:'The service returned an error.', default:'Something went wrong. Try again.' },
+      upstream_unreachable:'Could not reach the service.', offline:'No internet connection. Showing the last saved data, which was not updated.', upstream_error:'The service returned an error.', default:'Something went wrong. Try again.' },
     ins:{
       dpl:(r)=>`${r} downloads per like (calculated from profile).`,
       bpd:(r)=>`${r} boosts per 100 downloads (calculated from profile).`,
@@ -1155,7 +1155,7 @@ async function load(force, full, retried){
         } catch { commentsStatus += ' · ' + bi('Google Sheets (API_Comments): לא ניתן להתחבר.', 'Google Sheets (API_Comments): could not connect.'); }
       }
     } catch (e) {
-      showError('upstream_unreachable', String(e));
+      showError(navigator.onLine === false ? 'offline' : 'upstream_unreachable', String(e));
     }
   }
 
