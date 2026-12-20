@@ -49,6 +49,10 @@ function json(body, status, cors) {
 const NEEDS_TOKEN = { ok: false, status: 401, error: 'token_required', message: 'A dashboard session is required.' };
 
 // Routes that the Worker answers itself. Everything else GET is served from the static assets.
+// Server-side permission per route (approved matrix). Owner (admin) passes every check except refresh rules below.
+const ROUTE_PERM = { '/likes': 'account_data', '/profile': 'account_data', '/comments': 'account_data', '/models': 'manual_models_view', '/sync': 'sheets_sync', '/sync-comments': 'sheets_sync' };
+const canUse = (auth, perm) => auth.ok && (auth.role === 'owner' || (auth.role === 'user' && (auth.permissions || []).includes(perm)));
+
 const API_ROUTES = new Set(['/likes', '/profile', '/models', '/comments', '/sync', '/sync-comments', '/me', '/me/rename', '/me/disconnect', '/me/ack']);
 const MODE_TEXT = { maintenance: 'האתר בתחזוקה כרגע. נא לנסות שוב מאוחר יותר.', emergency: 'האתר לא זמין כרגע.' };
 const ALLOWED_ORIGIN_LIST = env => (env.ALLOWED_ORIGINS || 'https://yanai-lez.github.io').split(',').map(s => s.trim());
@@ -527,7 +531,7 @@ export default {
       if (env.TEST_MODE) return json({ error: 'disabled_in_test', message: 'Google Sheets writes are disabled in the test environment.' }, 403, cors);
       if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
       if (!authorized) return denied();
-      if (auth.role === 'user') return json({ error: 'not_permitted' }, 403, cors);
+      if (!canUse(auth, 'sheets_sync')) return json({ error: 'not_permitted' }, 403, cors);
       if (!env.SHEETS_WEB_APP_URL || !env.SHEETS_SYNC_TOKEN)
         return json({ error: 'sheets_not_configured', message: 'Google Sheets sync is not configured on the Worker.' }, 503, cors);
       const r = await syncToSheets(env, ctx, env.MW_USER || '@user_3739418793');
@@ -539,7 +543,7 @@ export default {
       if (env.TEST_MODE) return json({ error: 'disabled_in_test', message: 'Google Sheets writes are disabled in the test environment.' }, 403, cors);
       if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
       if (!authorized) return denied();
-      if (auth.role === 'user') return json({ error: 'not_permitted' }, 403, cors);
+      if (!canUse(auth, 'sheets_sync')) return json({ error: 'not_permitted' }, 403, cors);
       if (!env.SHEETS_WEB_APP_URL || !env.SHEETS_SYNC_TOKEN)
         return json({ error: 'sheets_not_configured', message: 'Google Sheets sync is not configured on the Worker.' }, 503, cors);
       const r = await syncCommentsToSheets(env, env.MW_USER || '@user_3739418793');
@@ -556,8 +560,10 @@ export default {
 
     const user = env.MW_USER || '@user_3739418793';
     if (!authorized) return denied();   // reads need the token too: nothing is returned to anyone else
-    if (auth.ok && auth.role === 'user') return json({ error: 'not_permitted', message: 'אין הרשאה לנתונים. נדרש אישור הרשאות.' }, 403, cors);
+    if (!canUse(auth, ROUTE_PERM[route])) return json({ error: 'not_permitted', message: 'אין הרשאה לנתונים. נדרש אישור הרשאות.' }, 403, cors);
     const force = url.searchParams.get('refresh') === '1';
+    // Refresh (force) is for the owner only, for every group (approved matrix: refresh admin only).
+    if (force && auth.role !== 'owner') return json({ error: 'not_permitted', message: 'רענון נתונים זמין למנהל בלבד.' }, 403, cors);
 
     if (route === '/comments') {
       const r = await getComments(env, ctx, user, force);

@@ -74,17 +74,18 @@ export async function readSession(request, env) {
 const liveCache = new Map();
 export const forgetLiveness = fam => liveCache.delete(fam);
 
-// Status per family from the Admin: live, role (owner | user) and the app mode. Fail closed.
+// Status per family from the Admin: live, role (owner | user), app mode and the group permissions. Fail closed.
 export async function familyStatus(env, fam, now = Date.now()) {
   const c = liveCache.get(fam);
   if (c && now - c.at < (c.st.role === 'user' ? USER_LIVENESS_MS : LIVENESS_MS)) return c.st;
-  const closed = { live: false, role: null, mode: 'normal', mode_message: null };
+  const closed = { live: false, role: null, mode: 'normal', mode_message: null, permissions: [] };
   let st = closed;
   try {
     const r = await adminCall(env, '/api/service/family-status', { family_id: fam });
     if (!r.ok) return closed; // fail closed; not cached
     const d = await r.json();
-    st = { live: d.live === true, role: d.role || null, mode: d.mode || 'normal', mode_message: d.mode_message || null };
+    st = { live: d.live === true, role: d.role || null, mode: d.mode || 'normal', mode_message: d.mode_message || null,
+      permissions: Array.isArray(d.permissions) ? d.permissions.filter((p) => typeof p === 'string') : [] };
   } catch {
     return closed;
   }
@@ -107,7 +108,7 @@ export async function authorizeRequest(request, env, now = Date.now()) {
   if (!st.live) return { ok: false, reason: 'revoked', session: s };
   // Regular users are stopped by maintenance / emergency mode (enforced here, not in the page).
   if (st.role === 'user' && st.mode !== 'normal') return { ok: false, reason: 'app_mode', mode: st.mode, mode_message: st.mode_message, session: s };
-  return { ok: true, session: s, role: st.role };
+  return { ok: true, session: s, role: st.role, permissions: st.permissions || [] };
 }
 
 // Calls the Admin Center over the Service Binding. Never called from the browser.

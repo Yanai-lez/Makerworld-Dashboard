@@ -31,7 +31,7 @@ const adminStub = {
       admin.nonceUsed.add(b.nonce);
       return Response.json({ ok: true });
     }
-    if (path === '/api/service/family-status') return Response.json({ ok: true, live: !admin.revoked.has(b.family_id) });
+    if (path === '/api/service/family-status') return Response.json({ ok: true, live: !admin.revoked.has(b.family_id), role: 'owner', mode: 'normal', mode_message: null, permissions: [] });
     if (path === '/api/service/family-revoke') { admin.revoked.add(b.family_id); return Response.json({ ok: true }); }
     return new Response('{}', { status: 404 });
   },

@@ -52,7 +52,7 @@ import { makeCookieValue, ABSOLUTE_MS, forgetLiveness } from '../worker/src/auth
 // Browser session = signed mw_dash cookie for family 'fam_test'. The Admin stub reports it live unless adminLive is false.
 const TOK = 'SESSION';
 let adminLive = true;
-const adminStub = { fetch: async () => new Response(JSON.stringify({ ok: true, live: adminLive }), { status: 200 }) };
+const adminStub = { fetch: async () => new Response(JSON.stringify({ ok: true, live: adminLive, role: 'owner', mode: 'normal', mode_message: null, permissions: [] }), { status: 200 }) };
 const env = { API_KEY: 'TEST_KEY', ALLOWED_ORIGINS: 'https://yanai-lez.github.io', SESSION_SECRET: 'S'.repeat(40), SERVICE_TOKEN: 'V'.repeat(40), SVC_ADMIN: adminStub };
 const COOKIE = 'mw_dash=' + await makeCookieValue(env, 'fam_test', Date.now(), Date.now() + ABSOLUTE_MS);
 const cookieFor = (token) => (token === TOK ? COOKIE : (token ? 'mw_dash=' + token : ''));
