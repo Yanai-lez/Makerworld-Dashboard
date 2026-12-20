@@ -1102,7 +1102,8 @@ $('logoutBtn').addEventListener('click',logout);
 
 /* ---------- loading ---------- */
 async function getJson(path, force){
-  const res = await fetch(WORKER_URL + path + (force ? (path.includes('?') ? '&' : '?') + 'refresh=1' : ''), { headers: authHeaders() });
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 20000); // never leave the page spinning forever
+  let res; try { res = await fetch(WORKER_URL + path + (force ? (path.includes('?') ? '&' : '?') + 'refresh=1' : ''), { headers: authHeaders(), signal: ctl.signal }); } finally { clearTimeout(timer); }
   const data = await res.json().catch(() => ({ error: 'bad_json' }));
   return { ok: res.ok && !data.error, data, status: res.status };
 }
