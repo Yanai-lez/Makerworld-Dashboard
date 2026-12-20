@@ -1107,10 +1107,17 @@ async function initHandoff(){
 const authHeaders = () => ({});
 async function askToken(){ return initHandoff(); }
 
+// Owner data on this device: the local copies, the cached shell and the page cache. Called on logout and on session loss.
+const OWNER_LS_KEYS=['mw_analytics_snapshots_v2','mw_dashboard_v1','mw_analytics_last'];
+async function purgeOwnerData(){
+  for(const k of OWNER_LS_KEYS){ try{ localStorage.removeItem(k); }catch{} }
+  try{ const names=await caches.keys(); await Promise.all(names.filter(n=>n.startsWith('mw-dashboard-')).map(n=>caches.delete(n))); }catch{}
+}
 async function logout(){
   const button=$('logoutBtn'); button.disabled=true;
   try{ await fetch(WORKER_URL+'/auth/logout',{method:'POST',credentials:'include'}); }catch{}
   try{ await keyDelete(); }catch{}
+  await purgeOwnerData();
   profile=null; models=null; commentsInfo=null;
   fromStorage.profile=false; fromStorage.models=false;
   location.reload();
@@ -1193,6 +1200,7 @@ async function load(force, full, retried){
       const [p, m] = await Promise.all([getJson('/profile', force), getJson('/models', force)]);
       if ((!p.ok && p.data.error === 'token_required') || (!m.ok && m.data.error === 'token_required')) {
         if (!retried && await askToken()) return load(force, full, true);
+        await purgeOwnerData(); // session lost: no owner data stays on this device
       }
       if (!p.ok) showError(p.data.error, p.data.message);
       else { profile = p.data; fromStorage.profile = false; }
