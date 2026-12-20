@@ -1155,7 +1155,7 @@ async function load(force, full, retried){
         } catch { commentsStatus += ' · ' + bi('Google Sheets (API_Comments): לא ניתן להתחבר.', 'Google Sheets (API_Comments): could not connect.'); }
       }
     } catch (e) {
-      showError(navigator.onLine === false ? 'offline' : 'upstream_unreachable', String(e));
+      if (navigator.onLine === false) showError('offline'); else showError('upstream_unreachable', String(e));
     }
   }
 
