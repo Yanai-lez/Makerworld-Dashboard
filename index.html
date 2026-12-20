@@ -229,6 +229,14 @@ svg.chart{width:100%;height:auto;display:block}
 
     <section id="sec-manual" class="view" aria-label="Manual and backup">
       <div class="card">
+        <div class="card-head"><h2>גיבוי מקומי (ZIP)</h2></div>
+        <p class="sub">שומר בקובץ ZIP אחד את צילומי המצב, הנתונים הידניים, המגמות והשפה שבדפדפן הזה. לא נשמרים בו טוקנים.</p>
+        <div class="row-actions">
+          <button class="btn primary" type="button" onclick="exportBackupZip()">ייצוא ZIP</button>
+          <label class="btn" style="cursor:pointer">שחזור מ-ZIP<input type="file" accept=".zip,application/zip" style="display:none" onchange="importBackupZip(this.files[0])"></label>
+        </div>
+      </div>
+      <div class="card">
         <div class="card-head"><h2 id="mH"></h2></div>
         <p class="sub" id="mIntro"></p>
         <h3 id="mAddH"></h3>
@@ -270,6 +278,7 @@ svg.chart{width:100%;height:auto;display:block}
   </main>
 </div>
 
+<script src="backup.js"></script>
 <script>
 // Worker URL (same Worker as likes/). Keys stay on the Worker; this page holds none.
 // Served by the Worker itself (same origin as the API). The old GitHub Pages address is only for the transition.
@@ -1191,6 +1200,28 @@ initHandoff().then(ok=>{if(ok) load(false);});
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+function exportBackupZip(){
+  const bytes = MWBackup.collectBackup(localStorage, Date.now());
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = 'mw-backup-' + new Date().toISOString().slice(0, 10) + '.zip';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function importBackupZip(file){
+  if (!file) return;
+  file.arrayBuffer().then(buf => {
+    if (!confirm('לשחזר מהקובץ? הנתונים הקיימים בדפדפן הזה יוחלפו.')) return;
+    try {
+      const r = MWBackup.restoreBackup(new Uint8Array(buf), localStorage);
+      alert('השחזור הושלם: ' + r.restored.length + ' פריטים.');
+      location.reload();
+    } catch (e) {
+      alert('השחזור נכשל, ולא נכתב דבר: ' + e.message);
+    }
+  });
 }
 </script>
 </body>

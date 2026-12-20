@@ -1,7 +1,7 @@
 // Offline cache for the dashboard shell only. Same-origin GETs only:
 // API responses (workers.dev) are never cached here; the page caches them in its own storage.
 const CACHE = 'mw-dashboard-v3';
-const SHELL = ['./', './index.html', './manifest.json', './icon.svg'];
+const SHELL = ['./', './index.html', './manifest.json', './icon.svg', './backup.js'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)));
