@@ -72,20 +72,27 @@ export async function readSession(request, env) {
 const liveCache = new Map();
 export const forgetLiveness = fam => liveCache.delete(fam);
 
-export async function familyLive(env, fam, now = Date.now()) {
+// Status per family from the Admin: live, role (owner | user) and the app mode. Fail closed.
+export async function familyStatus(env, fam, now = Date.now()) {
   const c = liveCache.get(fam);
-  if (c && now - c.at < LIVENESS_MS) return c.live;
-  let live = false;
+  if (c && now - c.at < LIVENESS_MS) return c.st;
+  const closed = { live: false, role: null, mode: 'normal', mode_message: null };
+  let st = closed;
   try {
     const r = await adminCall(env, '/api/service/family-status', { family_id: fam });
-    if (!r.ok) return false; // fail closed; not cached
-    live = (await r.json()).live === true;
+    if (!r.ok) return closed; // fail closed; not cached
+    const d = await r.json();
+    st = { live: d.live === true, role: d.role || null, mode: d.mode || 'normal', mode_message: d.mode_message || null };
   } catch {
-    return false;
+    return closed;
   }
   if (liveCache.size > 500) liveCache.clear();
-  liveCache.set(fam, { live, at: now });
-  return live;
+  liveCache.set(fam, { st, at: now });
+  return st;
+}
+
+export async function familyLive(env, fam, now = Date.now()) {
+  return (await familyStatus(env, fam, now)).live;
 }
 
 // Full check used for every API request.
@@ -94,12 +101,15 @@ export async function authorizeRequest(request, env, now = Date.now()) {
   if (!s) return { ok: false, reason: 'no_session' };
   if (now >= s.abs) return { ok: false, reason: 'absolute_expired', session: s };
   if (now >= s.exp) return { ok: false, reason: 'sliding_expired', session: s };
-  if (!(await familyLive(env, s.fam, now))) return { ok: false, reason: 'revoked', session: s };
-  return { ok: true, session: s };
+  const st = await familyStatus(env, s.fam, now);
+  if (!st.live) return { ok: false, reason: 'revoked', session: s };
+  // Regular users are stopped by maintenance / emergency mode (enforced here, not in the page).
+  if (st.role === 'user' && st.mode !== 'normal') return { ok: false, reason: 'app_mode', mode: st.mode, mode_message: st.mode_message, session: s };
+  return { ok: true, session: s, role: st.role };
 }
 
 // Calls the Admin Center over the Service Binding. Never called from the browser.
-async function adminCall(env, path, body) {
+export async function adminCall(env, path, body) {
   return env.SVC_ADMIN.fetch('https://admin.internal' + path, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-service-token': env.SERVICE_TOKEN || '' },

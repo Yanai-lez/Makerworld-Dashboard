@@ -189,6 +189,14 @@ svg.chart{width:100%;height:auto;display:block}
   <nav class="tabs" id="tabs" role="tablist" aria-label="Sections"></nav>
 
   <main>
+    <section id="userArea" class="view" aria-label="אזור אישי" style="display:none">
+      <h2>אזור אישי</h2>
+      <div class="card"><div id="uDevice" class="muted"></div>
+        <label class="muted" for="uName">שם המכשיר</label>
+        <div style="display:flex;gap:8px"><input id="uName" maxlength="60" style="flex:1"><button id="uRename" class="btn">שמור שם</button></div>
+        <div style="margin-top:12px"><button id="uDisconnect" class="btn danger">נתק את המכשיר שלי</button></div></div>
+      <h3>הודעות</h3><div id="uMessages"></div>
+    </section>
     <section id="sec-overview" class="view" aria-label="Overview">
       <div class="kpis" id="kpis"></div>
       <div id="totalsSettings"></div>
@@ -1109,6 +1117,60 @@ async function logout(){
 }
 $('logoutBtn').addEventListener('click',logout);
 
+/* ---------- regular user area (personal panel; no data for users) ---------- */
+const MODE_TXT={maintenance:'האתר בתחזוקה כרגע.',emergency:'האתר לא זמין כרגע.'};
+async function userCall(path,method,body){
+  const r=await fetch(WORKER_URL+path,{method:method||'GET',credentials:'include',headers:{'content-type':'application/json'},body:body?JSON.stringify(body):undefined});
+  let d={}; try{ d=await r.json(); }catch{}
+  return {status:r.status,data:d};
+}
+function showModeBlock(d){
+  $('err').textContent=(d.message||MODE_TXT[d.error]||'האתר לא זמין כרגע.');
+  $('err').classList.add('show');
+}
+function renderMessages(list){
+  const box=$('uMessages'); box.innerHTML='';
+  if(!list.length){ box.textContent='אין הודעות חדשות.'; return; }
+  for(const m of list){
+    const div=document.createElement('div'); div.className='card'; div.style.marginBottom='8px';
+    div.textContent=m.text; div.style.whiteSpace='pre-wrap';
+    if(!m.important){ const x=document.createElement('button'); x.className='btn'; x.textContent='סגור'; x.onclick=()=>div.remove(); div.appendChild(x); }
+    box.appendChild(div);
+  }
+}
+let importantQueue=[];
+function showNextImportant(){
+  if(!importantQueue.length) return;
+  const m=importantQueue[0];
+  $('msgText').textContent=m.text;
+  $('msgAck').onclick=async()=>{
+    await userCall('/me/ack','POST',{message_id:m.id});
+    importantQueue.shift(); $('msgDlg').close(); showNextImportant();
+  };
+  if(!$('msgDlg').open) $('msgDlg').showModal();
+}
+// Returns 'user', 'owner' or 'blocked'. Owners fall through to the normal dashboard.
+async function startUserArea(){
+  let r; try{ r=await userCall('/me'); }catch{ return 'owner'; } // network trouble: the normal dashboard reports it
+  if(r.status===403 && r.data.error==='not_user') return 'owner';
+  if(r.status===503){ showModeBlock(r.data); return 'blocked'; }
+  if(r.status===200 && r.data && r.data.device && typeof r.data.device.id==='string'){ /* regular user */ }
+  else return 'owner'; // anything else: the normal dashboard, as before
+  const d=r.data;
+  document.body.classList.add('user-mode');
+  document.querySelectorAll('.view').forEach(v=>{ if(v.id!=='userArea') v.style.display='none'; });
+  $('userArea').style.display='';
+  $('uDevice').textContent='מכשיר: '+(d.device.name||'')+' · מצב: '+(d.device.status==='approved'?'מאושר':d.device.status);
+  $('uName').value=d.device.name||'';
+  if(d.mode&&d.mode!=='normal'){ showModeBlock({error:d.mode,message:d.mode_message}); }
+  const all=d.messages||[];
+  renderMessages(all.filter(m=>!m.important));
+  importantQueue=all.filter(m=>m.important); showNextImportant();
+  $('uRename').onclick=async()=>{ const n=$('uName').value.trim(); if(!n) return; const x=await userCall('/me/rename','POST',{name:n}); $('uDevice').textContent=x.status===200?'השם נשמר.':'שגיאה בשמירת השם.'; };
+  $('uDisconnect').onclick=async()=>{ if(!confirm('לנתק את המכשיר? תצטרך לבקש חיבור מחדש.')) return; const x=await userCall('/me/disconnect','POST',{}); if(x.status===200) location.reload(); };
+  return 'user';
+}
+
 /* ---------- loading ---------- */
 async function getJson(path, force){
   const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 20000); // never leave the page spinning forever
@@ -1196,7 +1258,7 @@ try {
 setView(location.hash.slice(1));
 applyComments();
 renderAll();
-initHandoff().then(ok=>{if(ok) load(false);});
+initHandoff().then(async ok=>{ if(!ok) return; const u=await startUserArea(); if(u==='owner') load(false); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -1224,5 +1286,9 @@ function importBackupZip(file){
   });
 }
 </script>
+<dialog id="msgDlg" aria-labelledby="msgTitle" style="max-width:420px;border:0;border-radius:14px;padding:20px">
+  <h3 id="msgTitle">הודעה חשובה</h3><p id="msgText" style="white-space:pre-wrap"></p>
+  <div style="text-align:left;margin-top:12px"><button id="msgAck" class="btn primary">הבנתי</button></div>
+</dialog>
 </body>
 </html>

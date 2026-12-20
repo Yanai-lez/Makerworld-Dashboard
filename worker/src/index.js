@@ -3,6 +3,7 @@
 // Only fields documented on api.sh MakerWorld pages are returned.
 // No scheduled/daily calls: every upstream call happens on a user request and is cached.
 
+import { userRoute } from './user.js';
 import { hasSessionSecret, hasServiceToken, makeCookieValue, setCookieHeader, clearCookieHeader, readSession, authorizeRequest, exchangeHandoff, renewNonce, renewFinish, revokeFamily, forgetLiveness } from './auth.js';
 
 const BASE = 'https://api.api.sh/makerworld/v1';
@@ -48,7 +49,8 @@ function json(body, status, cors) {
 const NEEDS_TOKEN = { ok: false, status: 401, error: 'token_required', message: 'A dashboard session is required.' };
 
 // Routes that the Worker answers itself. Everything else GET is served from the static assets.
-const API_ROUTES = new Set(['/likes', '/profile', '/models', '/comments', '/sync', '/sync-comments']);
+const API_ROUTES = new Set(['/likes', '/profile', '/models', '/comments', '/sync', '/sync-comments', '/me', '/me/rename', '/me/disconnect', '/me/ack']);
+const MODE_TEXT = { maintenance: 'האתר בתחזוקה כרגע. נא לנסות שוב מאוחר יותר.', emergency: 'האתר לא זמין כרגע.' };
 const ALLOWED_ORIGIN_LIST = env => (env.ALLOWED_ORIGINS || 'https://yanai-lez.github.io').split(',').map(s => s.trim());
 const originOk = (origin, url, env) => origin !== '' && (origin === url.origin || ALLOWED_ORIGIN_LIST(env).includes(origin));
 
@@ -499,6 +501,10 @@ export default {
     // Do not clear the cookie here: after the 15-minute sliding window the browser must still send it to /auth/renew.
     // The signed exp/abs in the cookie are enforced by authorizeRequest, so an expired session stays denied.
     const denied = async () => {
+      if (auth.reason === 'app_mode') {
+        // Maintenance / emergency: regular users are blocked. The session is not cleared, so it can resume after normal mode.
+        return json({ error: auth.mode, message: auth.mode_message || MODE_TEXT[auth.mode] || MODE_TEXT.maintenance }, 503, cors);
+      }
       const { ok, status, ...err } = NEEDS_TOKEN;
       const s = await readSession(request, env);
       // Clear the cookie only when the session is truly over (absolute limit or unreadable).
@@ -506,10 +512,22 @@ export default {
       return json(err, status, over ? { ...cors, 'Set-Cookie': clearCookieHeader() } : cors);
     };
 
+    // Regular user area: own device only. Owner (admin) sessions are refused here.
+    if (route === '/me' || route.startsWith('/me/')) {
+      if (!auth.ok) return denied();
+      if (auth.role !== 'user') return json({ error: 'not_user' }, 403, cors);
+      const isGet = request.method === 'GET' && route === '/me';
+      const isPost = request.method === 'POST' && route !== '/me' && originOk(origin, url, env);
+      if (!isGet && !isPost) return json({ error: 'method_not_allowed' }, 405, cors);
+      const res = await userRoute(env, request, route, auth, cors);
+      return res || json({ error: 'not_found' }, 404, cors);
+    }
+
     if (route === '/sync') {
       if (env.TEST_MODE) return json({ error: 'disabled_in_test', message: 'Google Sheets writes are disabled in the test environment.' }, 403, cors);
       if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
       if (!authorized) return denied();
+      if (auth.role === 'user') return json({ error: 'not_permitted' }, 403, cors);
       if (!env.SHEETS_WEB_APP_URL || !env.SHEETS_SYNC_TOKEN)
         return json({ error: 'sheets_not_configured', message: 'Google Sheets sync is not configured on the Worker.' }, 503, cors);
       const r = await syncToSheets(env, ctx, env.MW_USER || '@user_3739418793');
@@ -521,6 +539,7 @@ export default {
       if (env.TEST_MODE) return json({ error: 'disabled_in_test', message: 'Google Sheets writes are disabled in the test environment.' }, 403, cors);
       if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, cors);
       if (!authorized) return denied();
+      if (auth.role === 'user') return json({ error: 'not_permitted' }, 403, cors);
       if (!env.SHEETS_WEB_APP_URL || !env.SHEETS_SYNC_TOKEN)
         return json({ error: 'sheets_not_configured', message: 'Google Sheets sync is not configured on the Worker.' }, 503, cors);
       const r = await syncCommentsToSheets(env, env.MW_USER || '@user_3739418793');
@@ -537,6 +556,7 @@ export default {
 
     const user = env.MW_USER || '@user_3739418793';
     if (!authorized) return denied();   // reads need the token too: nothing is returned to anyone else
+    if (auth.ok && auth.role === 'user') return json({ error: 'not_permitted', message: 'אין הרשאה לנתונים. נדרש אישור הרשאות.' }, 403, cors);
     const force = url.searchParams.get('refresh') === '1';
 
     if (route === '/comments') {
